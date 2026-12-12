@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Funscript generator</title>
+<meta name="claude:search" content="A browser tool that turns motion in a local video into a .funscript file. You load a video, draw a box around the moving area, and the page tracks vertical motion frame by frame, then finds strokes and exports timed positions. It shows a live motion graph, a position preview bar, and sliders for sensitivity, smoothing, range and timing offset. Similar to motion-tracking plugins for script editors.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eef0);--mute:light-dark(#5b6670,#93a3ad);--panel:light-dark(#e3ecf0,#18252c);--line:light-dark(#c9d6dc,#2a3a43);--red:#e3120b;--slate:light-dark(#2e6f8e,#6fb3d2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;font-weight:500}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{border-top:6px solid var(--red);padding:18px 16px 8px;max-width:1240px;margin:0 auto}
+header h1{font-size:clamp(30px,6vw,44px)}
+header p{margin:6px 0 0;color:var(--mute);max-width:70ch}
+.tabs{display:flex;gap:4px;margin-top:12px;border-bottom:1px solid var(--line)}
+.tabs a{min-height:44px;display:flex;align-items:center;padding:0 16px;color:var(--mute);text-decoration:none;font-weight:600;border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--red)}
+</style>
+<header>
+<h1>Funscript generator</h1>
+<p>Load a video, tap AI scan, then save it to your gallery. Everything runs on your device; the video is never uploaded.</p>
+<nav class="tabs" aria-label="Sections"><a href="#editor" id="tabE" aria-current="page">Editor</a><a href="#gallery" id="tabG">Gallery</a></nav>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:8px 16px 40px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:960px){main{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
+.stage{background:var(--panel);border-radius:12px;padding:12px;display:grid;gap:10px}
+.vwrap{display:flex;gap:8px;justify-content:center;align-items:stretch}
+.vbox{position:relative;background:#000;border-radius:6px;overflow:hidden;flex:none}
+.vbox video,.vbox canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vbox canvas{touch-action:none;cursor:crosshair}
+.meter{width:22px;flex:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;position:relative;overflow:hidden}
+.meter i{position:absolute;left:0;right:0;bottom:0;background:var(--red);height:0}
+.drop{display:grid;place-items:center;text-align:center;min-height:240px;border:2px dashed var(--line);border-radius:8px;padding:20px;cursor:pointer}
+.drop strong{display:block;font-size:18px;margin-bottom:4px}
+.drop span{color:var(--mute);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row input[type=range]{flex:1 1 160px}
+.time{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px}
+.status{font-size:14px;color:var(--mute);min-height:1.5em}
+.status b{color:var(--ink)}
+.prog{height:6px;background:var(--bg);border-radius:3px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--slate)}
+#graph{width:100%;height:160px;display:block;background:var(--bg);border-radius:6px}
+button.big{flex:1 1 200px;min-height:52px;font-size:18px}
+details{border-top:1px solid var(--line);padding-top:6px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:15px;list-style:none}
+summary::after{content:'▸';margin-left:8px;color:var(--mute)}details[open] summary::after{content:'▾'}summary::-webkit-details-marker{display:none}
+details[open]{display:grid;gap:10px}
+.opts{display:flex;flex-wrap:wrap;gap:4px 16px}
+.opts label{display:flex;gap:8px;align-items:center;min-height:44px;font-size:14px}
+.opts input{width:20px;height:20px;accent-color:var(--red)}
+.hint{font-size:13px;color:var(--mute);margin:0}
+</style>
+<main>
+<section class="stage" aria-label="Video and tracking">
+  <input type="file" id="file" accept="video/*" hidden>
+  <div id="drop" class="drop" role="button" tabindex="0"><div><strong>Choose a video</strong><span>or drop a file here. MP4 or WebM work best.</span></div></div>
+  <div id="vwrap" class="vwrap" hidden>
+    <div id="vbox" class="vbox"><video id="vid" playsinline preload="auto"></video><canvas id="ov"></canvas></div>
+    <div class="meter" title="Position preview"><i id="mfill"></i></div>
+  </div>
+  <div id="ctrls" hidden>
+    <div class="row">
+      <button id="play" aria-label="Play">Play</button>
+      <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Seek">
+      <span class="time" id="tlabel">0:00 / 0:00</span>
+      <button id="chg">Change video</button>
+    </div>
+    <div class="row">
+      <button id="scan" class="pri big">AI scan</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+    <p class="hint">Finds the genitals and where the movement is, tracks every scene, then goes back and fixes earlier parts. Everything runs on your device.</p>
+    <details id="adv">
+      <summary>Manual tools</summary>
+      <p class="hint">Drag on the video to draw a box. Use these only if the AI scan missed a part.</p>
+      <div class="row">
+        <label class="time" for="mode">Mode</label>
+        <select id="mode"><option value="depth" selected>Depth along a marked length</option><option value="follow">Box follows the target</option><option value="fixed">Fixed box</option></select>
+        <button id="mark">Mark base and tip</button>
+      </div>
+      <div class="row" id="boxrow">
+        <span class="time">Draw:</span>
+        <button id="pm" aria-pressed="true">Mouth box</button>
+        <button id="px" aria-pressed="false">Add mouth</button>
+        <button id="ph" aria-pressed="false">Hand box</button>
+        <button id="pf" aria-pressed="false">Head box</button>
+        <button id="rb">Reset boxes</button>
+      </div>
+      <div class="row" id="airow">
+        <button id="af">Auto-find (AI)</button>
+        <button id="refine">Fix earlier parts (AI)</button>
+        <button id="sw">Swap ends</button>
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="curve"> Line can curve</label>
+        <label><input type="checkbox" id="rot" checked> Line turns with the angle</label>
+        <label><input type="checkbox" id="useai" checked> AI keeps the line on target</label>
+        <label><input type="checkbox" id="headfb"> Use head when out of frame (experimental)</label>
+      </div>
+      <p class="hint" id="modehint"></p>
+      <div class="row">
+        <label class="time" for="rate">Analysis speed</label>
+        <select id="rate"><option value="0.5">0.5× (fast motion)</option><option value="1" selected>1×</option><option value="2">2× (slow motion)</option></select>
+        <button id="analyze">Analyze from here</button>
+      </div>
+    </details>
+    <div class="prog"><i id="pfill"></i></div>
+    <div class="status" id="status">Ready.</div>
+    <canvas id="graph" aria-label="Motion graph"></canvas>
+    <p class="hint">Grey: tracked motion. Red: generated script.</p>
+  </div>
+</section>
+
+<style>
+.side{display:grid;gap:14px;align-content:start}
+.side h2{font-size:24px}
+.ctl{display:grid;gap:2px}
+.ctl label{display:flex;justify-content:space-between;font-size:14px;font-weight:500}
+.ctl output{color:var(--mute);font-variant-numeric:tabular-nums}
+.ctl small{color:var(--mute);font-size:13px}
+.ctl input[type=range]{width:100%;accent-color:var(--red);min-height:32px}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0}
+.stats div{font-size:13px;color:var(--mute)}
+.savebox{display:grid;gap:4px}.savebox input{flex:1 1 140px;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.stats b{display:block;font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}
+#msg{font-size:14px;color:var(--mute);min-height:1.4em;margin:0}
+</style>
+<aside class="side">
+  <h2>Script settings</h2>
+  <div id="sliders"></div>
+  <label class="chk"><input type="checkbox" id="invert"> Invert direction</label>
+  <label class="chk"><input type="checkbox" id="full"> Full-depth strokes (every stroke uses the whole range)</label>
+  <div class="stats"><div><b id="sAct">0</b>actions</div><div><b id="sSpm">0</b>strokes / min</div><div><b id="sDur">0:00</b>covered</div></div>
+  <div class="row">
+    <button id="dl" class="pri" disabled>Download .funscript</button>
+    <button id="copy" disabled>Copy JSON</button>
+    <button id="clear" disabled>Clear</button>
+  </div>
+  <div class="savebox">
+    <label for="gtitle" class="time">Title</label>
+    <div class="row"><input id="gtitle" type="text" placeholder="Video title" maxlength="80"><button id="gsave" class="pri" disabled>Save to gallery</button></div>
+  </div>
+  <p id="msg"></p>
+  <p class="hint">Name the file the same as the video (for example <code>clip.mp4</code> → <code>clip.funscript</code>) so players pick it up automatically.</p>
+</aside>
+</main>
+
+<style>
+#gallery{max-width:1240px;margin:0 auto;padding:8px 16px 48px;display:grid;gap:14px}
+#gallery h2{font-size:30px}
+.handy{background:var(--panel);border-radius:12px;padding:12px;display:grid;gap:8px}
+.handy input{flex:1 1 160px;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-family:ui-monospace,monospace}
+.hstat{font-size:14px;color:var(--mute)}.hstat b{color:var(--ink)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9aa4ab;margin-right:6px;vertical-align:middle}.dot.on{background:#1f9d55}.dot.err{background:var(--red)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:14px}
+.card{background:var(--panel);border-radius:10px;overflow:hidden;display:grid;cursor:pointer;border:2px solid transparent}
+.card.now{border-color:var(--red)}
+.card img,.card .ph{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;display:block}
+.card .meta{padding:8px 10px;display:grid;gap:2px}
+.card .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .s{font-size:13px;color:var(--mute)}
+.card .acts{display:flex;gap:6px;padding:0 10px 10px}
+.card .acts button{min-height:40px;padding:0 10px;font-size:14px}
+.empty{color:var(--mute);font-size:15px}
+.gplay{display:grid;gap:8px}.gwrap{display:flex;gap:8px;align-items:stretch}
+.gwrap video{flex:1 1 auto;min-width:0;max-height:62vh;background:#000;border-radius:8px}
+.gmeter{height:auto}.gnow{flex:1 1 auto;font-size:18px}
+</style>
+<section id="gallery" aria-label="Gallery" hidden>
+  <h2>Gallery</h2>
+  <div id="gplay" class="gplay" hidden>
+    <div class="gwrap"><video id="gvid" playsinline controls preload="auto"></video><div class="meter gmeter" title="Script position"><i id="gfill"></i></div></div>
+    <div class="row"><b id="gnow" class="gnow"></b><button id="gedit">Open in editor</button></div>
+  </div>
+  <div class="handy">
+    <div class="row">
+      <label class="time" for="hkey">Handy connection key</label>
+    </div>
+    <div class="row"><input id="hkey" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. aBc123XyZ"><button id="hconn" class="pri">Connect</button></div>
+    <div class="hstat" id="hstat"><span class="dot" id="hdot"></span>Not connected. Find the key in the Handy app or at handyfeeling.com.</div>
+  </div>
+  <div class="row">
+    <input type="file" id="gimp" accept="video/*,.funscript,application/json" multiple hidden>
+    <button id="gimpb">Import video + script</button>
+    <span class="hstat" id="gstore"></span>
+  </div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const vid=$('vid'),ov=$('ov'),vbox=$('vbox'),gc=$('graph');
+const HZ=30;
+const S={sens:{l:'Sensitivity',min:2,max:60,v:15,u:'%',h:'How much detail is kept. Lower keeps smaller movements (depth scripts follow the tracked motion to within about a fifth of this).'},
+ smooth:{l:'Smoothing',min:0,max:10,v:0,u:'',h:'Removes jitter before the script is made.'},
+ detrend:{l:'Drift removal',min:1,max:10,v:3,u:' s',h:'Window that cancels camera drift. Shorter for fast scenes.'},
+ minInt:{l:'Minimum stroke time',min:40,max:600,v:120,u:' ms',h:'Strokes shorter than this are merged.'},
+ lo:{l:'Bottom position',min:0,max:50,v:0,u:'',h:''},
+ hi:{l:'Top position',min:50,max:100,v:100,u:'',h:''},
+ off:{l:'Timing offset',min:-500,max:500,v:0,u:' ms',h:'Shift the script earlier (−) or later (+) to fix sync.'},
+ span:{l:'Graph span',min:4,max:60,v:10,u:' s',h:''}};
+$('sliders').innerHTML=Object.entries(S).map(([k,s])=>`<div class="ctl"><label for="c_${k}">${s.l}<output id="o_${k}">${s.v}${s.u}</output></label><input type="range" id="c_${k}" min="${s.min}" max="${s.max}" value="${s.v}">${s.h?`<small>${s.h}</small>`:''}</div>`).join('');
+const P=k=>+$('c_'+k).value;
+
+let ho=null,hoStart=null,forceHead=null;
+let roi={x:.35,y:.3,w:.3,h:.4},segs=[],actions=[],shown=[],fname='video',analyzing=false,cur=null;
+
+// ---------- loading ----------
+const drop=$('drop');
+drop.onclick=()=>$('file').click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}};
+drop.ondragover=e=>{e.preventDefault()};
+drop.ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)load(f)};
+$('file').onchange=e=>{const f=e.target.files[0];if(f)load(f)};
+let vurl=null;
+let curFile=null,loadedActs=null,curItem=null;
+function load(f,keepScript){
+  if(analyzing)finish();if(preview)stopPreview();vid.pause();curFile=f;if(!keepScript){loadedActs=null;curItem=null;renderCards()}hInvalidate();
+  fname=f.name.replace(/\.[^.]+$/,'')||'video';
+  if(vurl)URL.revokeObjectURL(vurl);vurl=URL.createObjectURL(f);vid.src=vurl;
+  segs=[];gal=[];ratios=[];bend=0;bendPts=[];axis=null;curE=null;anchor=null;dets=[];fix=null;faceFix=null;liveD=null;marking=0;
+  trkB=null;trks={m:null,h:null,f:null};src=null;state='track';boxes={m:null,h:null,f:null,mx:[]};resetCal();
+  $('pfill').style.width=0;setMeter(0);recompute();
+}
+$('chg').onclick=()=>{if(analyzing)return;$('file').value='';$('file').click()};
+vid.onloadedmetadata=()=>{drop.hidden=true;$('vwrap').hidden=false;$('ctrls').hidden=false;fit();drawOv();setStatus(`Loaded <b>${esc(fname)}</b> (${vid.videoWidth}×${vid.videoHeight}). Tap <b>AI scan</b>.`);if(loadedActs)setStatus(`Opened <b>${esc(fname)}</b> from the gallery with its script.`)};
+vid.onerror=()=>setStatus('This browser cannot play that video. Try an MP4 (H.264) file.');
+function fit(){
+  if(!vid.videoWidth)return;
+  const W=$('vwrap').clientWidth-30,H=Math.max(200,innerHeight*.58),ar=vid.videoWidth/vid.videoHeight;
+  let w=W,h=w/ar;if(h>H){h=H;w=h*ar}
+  vbox.style.width=w+'px';vbox.style.height=h+'px';
+  const d=devicePixelRatio||1;ov.width=w*d;ov.height=h*d;
+  $('vwrap').querySelector('.meter').style.height=h+'px';
+  drawOv();drawGraph();
+}
+const ro=new ResizeObserver(fit);ro.observe(document.body);
+
+// ---------- ROI drawing ----------
+let drag=null;
+ov.onpointerdown=e=>{if(analyzing)return;ov.setPointerCapture(e.pointerId);const r=ov.getBoundingClientRect();drag={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}};
+ov.onpointermove=e=>{if(!drag)return;const r=ov.getBoundingClientRect();const x=cl((e.clientX-r.left)/r.width,0,1),y=cl((e.clientY-r.top)/r.height,0,1);drag.cur={x:Math.min(x,drag.x),y:Math.min(y,drag.y),w:Math.abs(x-drag.x),h:Math.abs(y-drag.y)};drawOv()};
+ov.onpointerup=()=>{
+  if(drag&&marking&&!(drag.cur&&(drag.cur.w>.03||drag.cur.h>.03))){
+    if(marking===1){axis={bx:drag.x,by:drag.y,tx:drag.x,ty:drag.y};marking=2;setStatus('Now tap the <b>tip</b>.')}
+    else{axis.tx=drag.x;axis.ty=drag.y;marking=0;axisNew=true;setStatus('Length marked. Now drag a box around the <b>mouth</b>. Optionally switch to Hand box and draw one around the hand. Then Analyze.')}
+    drag=null;drawOv();return;
+  }
+  if(drag&&drag.cur&&drag.cur.w>.03&&drag.cur.h>.03){if(mode==='depth'){if(pick==='x'){boxes.mx=(boxes.mx||[]).slice(-2);boxes.mx.push(drag.cur)}else boxes[pick]=drag.cur;axisNew=true}else roi=drag.cur}
+  drag=null;drawOv()};
+const mfill=document.getElementById('mfill');function setMeter(p){mfill.style.height=p.toFixed(1)+'%'}
+function drawOv(){
+  const c=ov.getContext('2d'),W=ov.width,H=ov.height,d=devicePixelRatio||1;c.clearRect(0,0,W,H);
+  c.lineWidth=2*d;
+  if(mode!=='depth'){
+    const r=drag&&drag.cur||roi;
+    c.fillStyle='rgba(0,0,0,.35)';c.fillRect(0,0,W,H);
+    c.clearRect(r.x*W,r.y*H,r.w*W,r.h*H);
+    c.strokeStyle=analyzing?'#6fb3d2':'#e3120b';c.strokeRect(r.x*W,r.y*H,r.w*W,r.h*H);
+  }else{
+    c.font=`600 ${12*d}px Inter,sans-serif`;
+    for(const key of $('headfb').checked?['m','h','f']:['m','h']){
+      const live=analyzing||preview,b=drag&&drag.cur&&pick===key?drag.cur:live?(trks[key]?boxOf(trks[key]):null):boxes[key];if(!b)continue;
+      const on=live&&src===key;
+      c.strokeStyle=COL[key];c.setLineDash(live&&!on?[6*d,4*d]:[]);c.lineWidth=(on?3:2)*d;c.strokeRect(b.x*W,b.y*H,b.w*W,b.h*H);
+      c.setLineDash([]);c.fillStyle=COL[key];c.fillText(NAME[key]+(on?' · in use':''),b.x*W+4*d,b.y*H-6*d);
+    }
+    {const live=analyzing||preview,xs=(live?(trks.mx||[]).map(boxOf):(boxes.mx||[])).slice();if(drag&&drag.cur&&pick==='x')xs.push(drag.cur);
+     xs.forEach((b,i)=>{c.strokeStyle=COL.m;c.setLineDash([6*d,4*d]);c.lineWidth=2*d;c.strokeRect(b.x*W,b.y*H,b.w*W,b.h*H);c.setLineDash([]);c.fillStyle=COL.m;c.fillText('Mouth '+(i+2),b.x*W+4*d,b.y*H-6*d)})}
+    c.lineWidth=1.5*d;c.setLineDash([3*d,3*d]);
+    for(const q of dets){const g=isGen(q),bd=BODY.includes(q.cls);c.strokeStyle=g?'#6fb3d2':bd?'rgba(255,200,120,.75)':'rgba(255,255,255,.7)';c.strokeRect(q.x/vid.videoWidth*W,q.y/vid.videoHeight*H,q.w/vid.videoWidth*W,q.h/vid.videoHeight*H);
+      c.fillStyle=c.strokeStyle;c.fillText((g?'Genitals ':bd?'Body ':'Face ')+Math.round(q.s*100)+'%',q.x/vid.videoWidth*W+4*d,(q.y+q.h)/vid.videoHeight*H-6*d)}
+    c.setLineDash([]);c.lineWidth=2*d;
+    if(ho&&ho.k){const k=ho.k,x=(k.cx-k.rw/2)/k.vw*W,y=(k.cy-k.rh/2)/k.vh*H;c.strokeStyle=COL.f;c.strokeRect(x,y,k.rw/k.vw*W,k.rh/k.vh*H);c.fillStyle=COL.f;c.fillText('Head · bobbing',x+4*d,y-6*d)}
+  }
+  if(cur&&analyzing&&mode==='fixed'){c.fillStyle='#6fb3d2';c.fillRect(r.x*W,(r.y+r.h/2)*H-2*d+cur.vis*d,r.w*W,4*d)}
+  if(mode==='depth'&&axis){
+    const b=baseNow(),bx=b.x*W,by=b.y*H,tx=(b.x+axis.tx-axis.bx)*W,ty=(b.y+axis.ty-axis.by)*H,L=Math.hypot(tx-bx,ty-by)||1,nx=-(ty-by)/L,ny=(tx-bx)/L;
+    const P=u=>({x:bx+(tx-bx)*u+nx*bp(u)*L,y:by+(ty-by)*u+ny*bp(u)*L}),PF=F=>P(arcU(F));
+    c.strokeStyle='#6fb3d2';c.lineWidth=3*d;c.beginPath();c.moveTo(bx,by);for(let i=1;i<=24;i++){const q=P(i/24);c.lineTo(q.x,q.y)}c.stroke();
+    c.lineWidth=2*d;
+    for(const f of [.25,.5,.75]){const q=PF(f),u=arcU(f),dp=bend*4*(1-2*u),tl=Math.hypot(1,dp),qx=(nx-dp*(tx-bx)/L)/tl,qy=(ny-dp*(ty-by)/L)/tl,k=(f===.5?14:8)*d;c.beginPath();c.moveTo(q.x-qx*k,q.y-qy*k);c.lineTo(q.x+qx*k,q.y+qy*k);c.stroke()}
+    c.fillStyle='#6fb3d2';c.font=`600 ${12*d}px Inter,sans-serif`;
+    c.beginPath();c.arc(bx,by,5*d,0,7);c.fill();c.fillText('Base',bx+8*d,by-8*d);
+    if(L>2){c.beginPath();c.arc(tx,ty,5*d,0,7);c.fill();c.fillText('Tip',tx+8*d,ty-8*d)}
+    if((analyzing||preview)&&liveD!=null){const f=cl(liveD,0,1),q=PF(f),px=q.x,py=q.y;c.fillStyle='#e3120b';c.beginPath();c.arc(px,py,6*d,0,7);c.fill();setMeter(f*100)}
+  }
+}
+
+// ---------- playback ----------
+$('play').onclick=()=>{if(analyzing)return;vid.paused?vid.play():vid.pause()};
+vid.onplay=()=>{$('play').textContent='Pause';if(!analyzing)startPreview()};vid.onpause=()=>{$('play').textContent='Play';if(preview)stopPreview()};
+vid.addEventListener('seeked',()=>{dets=[];if(preview){state='search';gPrev=null}drawOv()});
+// boxes follow the video during normal playback too (nothing is recorded)
+let pv=null,pvT=-1;
+function startPreview(){
+  if(mode!=='depth'||!axis||!(boxes.m||boxes.h)||!vid.requestVideoFrameCallback)return;
+  startDepth();preview=true;pvT=-1;liveD=null;
+  if(det&&$('useai').checked&&(!anchor||axisNew))detectAll().then(ds=>{setAnchor(ds)}).catch(()=>{});
+  pv=vid.requestVideoFrameCallback(pvFrame);
+}
+function pvFrame(now,meta){
+  if(!preview)return;const t=meta.mediaTime;
+  if(t>pvT&&!vid.seeking){pvT=t;
+    detTick(t);if(fix)applyFix();
+    if(state==='search'&&cutFlag)gmc();
+    if(state==='search'&&!cutFlag){if(reacquire())state='track'}
+    if(state!=='search'){const d=depthStep();if(d==null){state='search';trkB=null;trks={m:null,h:null};src=null;liveD=null}else liveD=Number.isNaN(d)?null:oneEuro(d,t,src)}
+    drawOv();
+  }
+  pv=vid.requestVideoFrameCallback(pvFrame);
+}
+function stopPreview(){
+  preview=false;if(pv&&vid.cancelVideoFrameCallback)vid.cancelVideoFrameCallback(pv);
+  if(trkB){const b=baseNow();axis={bx:b.x,by:b.y,tx:b.x+axis.tx-axis.bx,ty:b.y+axis.ty-axis.by};for(const k of ['m','h','f'])if(trks[k])boxes[k]=boxOf(trks[k]);boxes.mx=(trks.mx||[]).map(boxOf)}
+  trkB=null;trks={m:null,h:null};src=null;liveD=null;state='track';drawOv();
+}
+$('seek').oninput=e=>{if(vid.duration)vid.currentTime=e.target.value/1000*vid.duration};
+function tick(){
+  const t=vid.currentTime||0,D=vid.duration||0;
+  if(D){$('seek').value=t/D*1000;$('tlabel').textContent=fmt(t)+' / '+fmt(D)}
+  if(!((analyzing||preview)&&mode==='depth'&&liveD!=null)){const p=posAt(t*1000);setMeter(p==null?0:p)} // live: the dot drives the bar
+  drawGraph();requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ---------- tracking ----------
+const sc=document.createElement('canvas'),sx=sc.getContext('2d',{willReadFrequently:true});
+const RY=12,RX=4;let prev=null,gw=0,gh=0;
+function grab(){
+  const vw=vid.videoWidth,vh=vid.videoHeight,rw=roi.w*vw,rh=roi.h*vh,s=Math.min(1,96/Math.max(rw,rh));
+  gw=Math.max(2*RX+8,Math.round(rw*s));gh=Math.max(2*RY+8,Math.round(rh*s));
+  if(sc.width!==gw||sc.height!==gh){sc.width=gw;sc.height=gh}
+  sx.drawImage(vid,roi.x*vw,roi.y*vh,rw,rh,0,0,gw,gh);
+  const d=sx.getImageData(0,0,gw,gh).data,g=new Float32Array(gw*gh);let m=0;
+  for(let i=0;i<g.length;i++){g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];m+=g[i]}
+  m/=g.length;for(let i=0;i<g.length;i++)g[i]-=m;
+  return {g,scale:rh/gh};
+}
+function match(a,b){
+  let best=1e30,by=0;const cost=new Float64Array(2*RY+1).fill(1e30);
+  for(let dy=-RY;dy<=RY;dy++)for(let dx=-RX;dx<=RX;dx++){
+    let s=0;
+    for(let y=RY;y<gh-RY;y+=1){const ra=y*gw,rb=(y+dy)*gw+dx;for(let x=RX;x<gw-RX;x+=1){const v=a[ra+x]-b[rb+x];s+=v<0?-v:v}}
+    if(s<cost[dy+RY])cost[dy+RY]=s;
+    if(s<best){best=s;by=dy}
+  }
+  let sub=0;const i=by+RY;
+  if(i>0&&i<2*RY){const l=cost[i-1],c=cost[i],r=cost[i+1],den=l-2*c+r;if(den>0)sub=.5*(l-r)/den}
+  return by+sub;
+}
+// follow mode: template matching in a window around the box, box moves with the target
+let trk=null;
+function crop(x,y,w,h,ow,oh){
+  if(sc.width!==ow||sc.height!==oh){sc.width=ow;sc.height=oh}
+  sx.drawImage(vid,x,y,w,h,0,0,ow,oh);
+  const d=sx.getImageData(0,0,ow,oh).data,g=new Float32Array(ow*oh);
+  for(let i=0;i<g.length;i++)g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  return g;
+}
+function zm(g){let m=0;for(const v of g)m+=v;m/=g.length;for(let i=0;i<g.length;i++)g[i]-=m;return g}
+function mkTrk(b){
+  const vw=vid.videoWidth,vh=vid.videoHeight,rw=b.w*vw,rh=b.h*vh,s=Math.min(1,48/Math.max(rw,rh));
+  const tw=Math.max(8,Math.round(rw*s)),th=Math.max(8,Math.round(rh*s));
+  const T=zm(crop(b.x*vw,b.y*vh,rw,rh,tw,th));
+  return {vw,vh,rw,rh,s,tw,th,M:24,cx:(b.x+b.w/2)*vw,cy:(b.y+b.h/2)*vh,T,T0:T.slice(),avg:0,n:0,vx:0,vy:0};
+}
+function startFollow(){trk=mkTrk(roi)}
+function followStep(){
+  if(!trkStep(trk))return null;
+  roi={x:(trk.cx-trk.rw/2)/trk.vw,y:(trk.cy-trk.rh/2)/trk.vh,w:roi.w,h:roi.h};
+  return trk.cy;
+}
+// depth mode: base is tracked, tip is fixed relative to base; mouth box has priority over hand box
+let axis=null,marking=0,trkB=null,boxes={m:null,h:null,f:null,mx:[]},pick='m',trks={m:null,h:null,f:null},src=null,curE=null,curS=1,fN=0;
+const NAME={m:'Mouth',h:'Hand',f:'Head'},COL={m:'#e3120b',h:'#f2a900',f:'#b9a3ff'};
+function startDepth(){
+  trks={m:boxes.m?mkTrk(boxes.m):null,h:boxes.h?mkTrk(boxes.h):null,f:boxes.f&&$('headfb').checked?mkTrk(boxes.f):null,mx:(boxes.mx||[]).map(mkTrk)};mouthAdds=[];hr=[];if(axisNew)resetCal();
+  trkB=mkBase(axis.bx*vid.videoWidth,axis.by*vid.videoHeight,.1*vid.videoWidth);
+  if(axisNew||!curE){remember();axisNew=false;curS=1}
+  gPrev=null;state='track';cutFlag=false;eAvg=0;motion=null;mUse=999;handCand=[];handCool=0;noGenN=0;fN=0;src=null;
+}
+function mkBase(bx,by,bb){
+  const vw=vid.videoWidth,vh=vid.videoHeight;bb=Math.min(bb,vw*.4,vh*.4);const w=bb/vw,h=bb/vh;
+  const k=mkTrk({x:cl(bx/vw-w/2,0,1-w),y:cl(by/vh-h/2,0,1-h),w,h});k.ox=bx-k.cx;k.oy=by-k.cy;return k;
+}
+const baseOut=()=>{const b=basePx();return b.x<0||b.y<0||b.x>vid.videoWidth||b.y>vid.videoHeight};
+function basePx(){return {x:trkB.cx+trkB.ox,y:trkB.cy+trkB.oy}}
+// the line can bend: in base→tip units, a point at u along the chord sits bend·4u(1−u) to the side
+let bend=0,bendPts=[],arcC=null;
+const bp=u=>bend*4*u*(1-u);
+function arc(){ // cumulative length along the curve, so depth is measured along the shaft, not the chord
+  if(arcC&&arcC.b===bend)return arcC;const n=100,s=new Float64Array(n+1);
+  for(let i=1;i<=n;i++){const u=(i-.5)/n,dp=bend*4*(1-2*u);s[i]=s[i-1]+Math.sqrt(1+dp*dp)/n}
+  return arcC={b:bend,s,S:s[n],n};
+}
+function arcF(u){const A=arc();if(u<=0)return u*Math.sqrt(1+(4*bend)**2)/A.S;if(u>=1)return 1+(u-1)*Math.sqrt(1+(4*bend)**2)/A.S;
+  const x=u*A.n,i=Math.floor(x);return (A.s[i]+(A.s[Math.min(A.n,i+1)]-A.s[i])*(x-i))/A.S}
+function arcU(F){if(F<=0||F>=1||Math.abs(bend)<.005)return F;let lo=0,hi=1;for(let j=0;j<20;j++){const m=(lo+hi)/2;if(arcF(m)<F)lo=m;else hi=m}return (lo+hi)/2}
+function along(k){ // position of a tracker along base→tip: f (0 base … 1 tip, along the curve) and distance from it (in lengths)
+  const b=basePx(),dx=(axis.tx-axis.bx)*k.vw,dy=(axis.ty-axis.by)*k.vh,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,px=k.cx-b.x,py=k.cy-b.y;
+  const u=(px*ux+py*uy)/L,p=(px*-uy+py*ux)/L;
+  if(Math.abs(bend)<.005)return {f:u,off:Math.abs(p),u,p};
+  let bu=u,bd=1e9;for(let v=-.3;v<=1.6;v+=.02){const d=(u-v)**2+(p-bp(v))**2;if(d<bd){bd=d;bu=v}}
+  for(let st=.01;st>.0005;st/=2)for(const v of [bu-st,bu+st]){const d=(u-v)**2+(p-bp(v))**2;if(d<bd){bd=d;bu=v}}
+  return {f:arcF(bu),off:Math.sqrt(bd),u,p};
+}
+function learnBend(k,a){ // fit the bend to the path the mouth/hand traces while stroking
+  if(!$('curve').checked){bend=0;bendPts=[];return}
+  const b=basePx(),rx=k.cx-b.x,ry=k.cy-b.y,pr=k.pb;k.pb={x:rx,y:ry};
+  if(a.u<.15||a.u>.97||!pr)return;
+  // skip frames where it is moving sideways off the shaft (leaving), not along it
+  const dx=(axis.tx-axis.bx)*k.vw,dy=(axis.ty-axis.by)*k.vh,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,vx=rx-pr.x,vy=ry-pr.y;
+  if(Math.abs(vx*uy-vy*ux)>1.2*Math.abs(vx*ux+vy*uy))return;
+  // seen from the base, a point at u on a bent shaft sits atan(4·bend·(1−u)) off the true chord direction
+  bendPts.push([a.u,Math.atan2(ry,rx)]);if(bendPts.length>240)bendPts.shift();
+  if(bendPts.length<40||bendPts.length%10)return;
+  let mu=0;for(const [u] of bendPts)mu+=u;mu/=bendPts.length;let vu=0;for(const [u] of bendPts)vu+=(u-mu)**2;
+  if(vu/bendPts.length<.01)return; // not enough stroke travel to judge the shape
+  const t0=bendPts[0][1],th=bendPts.map(([u,t])=>[u,t0+Math.atan2(Math.sin(t-t0),Math.cos(t-t0))]);
+  let best=1e9,bb=0;
+  for(let B=-.3;B<=.3001;B+=.01){let C=0;for(const [u,t] of th)C+=t-Math.atan(4*B*(1-u));C/=th.length;
+    let e=0;for(const [u,t] of th)e+=(t-C-Math.atan(4*B*(1-u)))**2;if(e<best){best=e;bb=B}}
+  if(best/th.length>.0015)return; // the path doesn't fit a bent shaft (e.g. someone moving away): ignore
+  bend=cl(bend+.3*(bb-bend),-.3,.3);
+}
+const onLine=a=>a.f>-.25&&a.f<1.6&&a.off<.4;
+function shaftW(){const L=Math.hypot((axis.tx-axis.bx)*vid.videoWidth,(axis.ty-axis.by)*vid.videoHeight)||1;return {w:anchor?anchor.short*curS*.85:L*.2,L}}
+function touching(k,a){const {w,L}=shaftW();return a.f>-.05&&a.f<(k===trks.m?1.6:1.12)&&a.off*L<w/2+Math.min(k.rw,k.rh)*(k.auto?.15:.35)}
+function findNear(T,s,bpx,bpy,tpx,tpy,min=.5,avoid=[]){
+  if(!T)return null;
+  const vw=vid.videoWidth,vh=vid.videoHeight,m=Math.max(T.trw,T.trh)*s;
+  const x0=Math.max(0,Math.min(bpx,tpx)-m),y0=Math.max(0,Math.min(bpy,tpy)-m),x1=Math.min(vw,Math.max(bpx,tpx)+m),y1=Math.min(vh,Math.max(bpy,tpy)+m);
+  const f2=T.tw/(T.trw*s),W2=Math.round((x1-x0)*f2),H2=Math.round((y1-y0)*f2);
+  if(W2<T.tw+1||H2<T.th+1)return null;
+  const r=ncc(crop(x0,y0,x1-x0,y1-y0,W2,H2),W2,H2,T.t,T.tw,T.th,T.tn,1);
+  if(r.c<min)return null;
+  const cx=x0+(r.u+T.tw/2)/f2,cy=y0+(r.v+T.th/2)/f2,w=T.trw*s,h=T.trh*s;
+  for(const k of avoid)if(k&&Math.hypot(k.cx-cx,k.cy-cy)<Math.max(k.rw,k.rh,w,h)*.6)return null;
+  return mkTrk({x:cl((cx-w/2)/vw,0,1),y:cl((cy-h/2)/vh,0,1),w:w/vw,h:h/vh});
+}
+function depthStep(){
+  const g=gmc();
+  if(g.cut){cutFlag=true;fix=null;mouthAdds=[];dets=[];return null} // new shot: don't carry anything over from the last person
+  const all=[trkB,trks.m,trks.h,trks.f,...(trks.mx||[])];
+  for(const k of all)if(k){k.cx+=g.dx;k.cy+=g.dy}
+  // faces the AI found near the line become extra mouth trackers (up to 3 extra)
+  if(mouthAdds.length){const vw=vid.videoWidth,vh=vid.videoHeight;trks.mx=trks.mx||[];
+    for(const F of mouthAdds){const mb=mouthBox(F),cx=mb.x+mb.w/2,cy=mb.y+mb.h/2;
+      if(trks.mx.length<3&&![trks.m,...trks.mx].some(k=>k&&Math.hypot(k.cx-cx,k.cy-cy)<F.w*.8))trks.mx.push(mkTrk({x:cl(mb.x/vw,0,1),y:cl(mb.y/vh,0,1),w:mb.w/vw,h:mb.h/vh}))}
+    mouthAdds=[]}
+  const hf=$('headfb').checked;if(!hf){trks.f=null;faceFix=null}
+  if(dropMouth){dropMouth=false;trks.m=null}
+  if(trks.m&&trks.m.noFace>=4)trks.m=null;if(trks.mx)trks.mx=trks.mx.filter(k=>!(k.noFace>=4)); // no face there for ~2 s: not a mouth
+  if(centerShift){trkB.ox+=centerShift.x*.6;trkB.oy+=centerShift.y*.6;centerShift=null}
+  if(faceFix){const F=faceFix,vw=vid.videoWidth,vh=vid.videoHeight;faceFix=null;
+    if(!trks.f||Math.hypot(trks.f.cx-(F.x+F.w/2),trks.f.cy-(F.y+F.h/2))>F.w*.6)trks.f=mkTrk({x:cl(F.x/vw,0,1),y:cl(F.y/vh,0,1),w:F.w/vw,h:F.h/vh})}
+  // if the base leaves the frame, keep it as a virtual point moved with the camera
+  trkB.virt=!trkStep(trkB);
+  if(trkB.virt){trkB.vf=(trkB.vf||0)+1;if(!hf&&((trkB.vf>45&&!baseOut())||!(trks.m||trks.h||(trks.mx&&trks.mx.length))))return null}else trkB.vf=0;
+  for(const key of ['m','h','f'])if(trks[key]&&!trkStep(trks[key]))trks[key]=null;
+  trks.mx=(trks.mx||[]).filter(k=>trkStep(k));
+  // drop mouth trackers that slid onto the base or onto another mouth
+  {const nearB=k=>Math.hypot(k.cx-trkB.cx,k.cy-trkB.cy)<Math.max(trkB.rw,k.rw)*.5;
+   const kept=[];for(const k of trks.mx)if(!nearB(k)&&![trks.m,...kept].some(o=>o&&Math.hypot(o.cx-k.cx,o.cy-k.cy)<Math.max(o.rw,k.rw)*.5))kept.push(k);trks.mx=kept}
+  // several mouths: the one sitting on the shaft is the one in use
+  {const ms=[trks.m,...trks.mx].filter(Boolean);
+   if(ms.length>1&&!(trks.m&&touching(trks.m,along(trks.m)))){ /* keep the current mouth while it touches; otherwise switch to one that does */let bk=null,ba=null;for(const k of ms){const a=along(k);if(touching(k,a)&&(!ba||a.off<ba.off)){bk=k;ba=a}}
+     if(bk&&bk!==trks.m){trks.mx=ms.filter(k=>k!==bk);trks.m=bk}}}
+  // look for a missing mouth (often) or hand (less often) near the line
+  fN++;
+  const b=basePx(),tx=b.x+(axis.tx-axis.bx)*trkB.vw,ty=b.y+(axis.ty-axis.by)*trkB.vh;
+  if(!trkB.virt){
+    if(!trks.h&&curE&&curE.T.h&&fN%6===0)trks.h=findNear(curE.T.h,curS,b.x,b.y,tx,ty,.65,[trks.m,trkB]);
+  }
+  const hp=hf&&trks.f?along(trks.f).f:null;
+  if(hp!=null){hr.push(hp);if(hr.length>120)hr.shift()}
+  // no mouth touching: look for a hand by movement on the shaft itself
+  // the mouth has priority: hands only count once the mouth has been off the shaft for a second
+  if(trks.m&&touching(trks.m,along(trks.m))){mUse=0;if(trks.h&&trks.h.auto)trks.h=null;handCand=[]}else mUse++;
+  const handOK=mUse>30;
+  if(handOK&&fN%6===0&&!trkB.virt&&(!trks.h||(trks.h.auto&&trks.h.miss>20)))autoHand();
+  // the shaft can swing to any angle: look all around the base — also while the base is only being held in place,
+  // because a swinging shaft changes the picture around the base and that's exactly when the angle must follow
+  const baseIn=!baseOut();
+  if(baseIn&&$('rot').checked&&(fN%10===0||(trkB.virt&&fN%4===0)))sweepAngle();
+  if(baseIn&&fN%2===0&&$('rot').checked)shaftTurn();
+  // base lost its lock (its surroundings changed): re-lock it on the current picture at the same point
+  if(trkB.virt&&baseIn&&trkB.vf>=6&&trkB.vf%6===0){const b=basePx(),o=trkB;trkB=mkBase(b.x,b.y,o.rw);trkB.vf=0}
+  for(const key of ['m','h']){const k=trks[key];if(!k)continue;if(key==='h'&&!handOK)continue;const a=along(k);
+    if(!touching(k,a)){k.miss=(k.miss||0)+1;if(k.auto&&k.miss>45)trks[key]=null;continue}k.miss=0;
+    // a found hand has to actually slide along the shaft; something sitting still on it isn't a hand
+    if(k.auto&&!k.ok){k.us=k.us||[];k.us.push(a.f);const r=Math.max(...k.us)-Math.min(...k.us);
+      if(r>=.08)k.ok=true;else{if(k.us.length>=30){trks.h=null;handCool=180}continue}} // not used until it's seen sliding along
+    if(true){src=key;if(key==='m'&&a.f>1.02&&a.off<.25){const g=1+(a.f-1)*.5;axis.tx=axis.bx+(axis.tx-axis.bx)*g;axis.ty=axis.by+(axis.ty-axis.by)*g;if(anchor)anchor.len*=g;a.f/=g}if(key==='m'&&hp!=null)calAdd(hp,a.f);return a.f}}
+  // contact area out of view: estimate depth from the head
+  if(hp!=null){const d=headDepth(hp);if(d!=null){src='f';return d}}
+  src=null;
+  return (trks.m||trks.h||(trks.mx&&trks.mx.length)||!trkB.virt)?NaN:null; // NaN = tracking fine, but nothing is touching
+}
+// wide look: try every direction from the base and pick the one whose edges look most like a shaft running that way
+function sweepAngle(){
+  const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,{w}=shaftW(),c=Math.atan2(dy,dx);
+  let lim=.55;if(trks.m){const a=along(trks.m);if(touching(trks.m,a))lim=cl(a.f-.08,.25,.55)}
+  const R=L*lim+w,x0=Math.max(0,b.x-R),y0=Math.max(0,b.y-R),x1=Math.min(vw,b.x+R),y1=Math.min(vh,b.y+R),W=x1-x0,H=y1-y0;if(W<12||H<12)return;
+  const sc=Math.min(1,96/Math.max(W,H)),ow=Math.max(12,Math.round(W*sc)),oh=Math.max(12,Math.round(H*sc)),g=crop(x0,y0,W,H,ow,oh);
+  const pts=[];for(let y=1;y<oh-1;y++)for(let x=1;x<ow-1;x++){const i=y*ow+x;
+    const gx=3*(g[i-ow+1]-g[i-ow-1])+10*(g[i+1]-g[i-1])+3*(g[i+ow+1]-g[i+ow-1]),gy=3*(g[i+ow-1]-g[i-ow-1])+10*(g[i+ow]-g[i-ow])+3*(g[i+ow+1]-g[i-ow+1]);
+    const m=gx*gx+gy*gy;if(m>1)pts.push([x0+(x+.5)*W/ow-b.x,y0+(y+.5)*H/oh-b.y,gx,gy,m])}
+  if(pts.length<20)return;
+  const score=th=>{const ux=Math.cos(th),uy=Math.sin(th);let per=0,par=0,n=0;
+    for(const [px,py,gx,gy,m] of pts){const t=px*ux+py*uy;if(t<L*.1||t>L*lim)continue;if(Math.abs(px*uy-py*ux)>w*.9)continue;
+      const gn=gx*-uy+gy*ux,gp=gx*ux+gy*uy;per+=gn*gn;par+=gp*gp;n++}
+    if(n<8)return -1;const ratio=(per-par)/(per+par+1e-6);return ratio<.3?-1:ratio*Math.sqrt(per/(n+1))}; // edges clearly running along it, and strong ones
+  // a mouth on the shaft swings with it: while one is touching, a new angle must still pass through it (it checks, never steers)
+  let mk=null;if(trks.m){const a=along(trks.m);if(touching(trks.m,a))mk={x:trks.m.cx-b.x,y:trks.m.cy-b.y,r:w*.75+Math.min(trks.m.rw,trks.m.rh)*.35}}
+  const fitsMouth=th=>!mk||Math.abs(mk.x*Math.sin(th)-mk.y*Math.cos(th))<mk.r;
+  let best=Math.max(0,score(c)),bt=c;
+  for(let d=-1.4;d<=1.4001;d+=.07){if(Math.abs(d)<.06)continue;const t=c+d;if(!fitsMouth(t))continue;const v=score(t);if(v>0&&v>best*1.15){best=v;bt=t}}
+  if(bt!==c){const na=c+(bt-c)*.6;axis.tx=axis.bx+Math.cos(na)*L/vw;axis.ty=axis.by+Math.sin(na)*L/vh;
+    if(Math.abs(bt-c)>.25&&!$('curve').checked)bend=0} // a big swing: start straight from the new angle
+}
+// rotate the line to the shaft's own direction, measured near the base (below any mouth)
+function shaftTurn(){
+  const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy,ny=ux,{w}=shaftW();
+  let lim=.6;for(const k of [trks.m,trks.h]){if(!k)continue;const a=along(k);if(touching(k,a))lim=Math.min(lim,cl(a.f-.1,.22,.6))}
+  const pt=u=>({x:b.x+ux*L*u+nx*bp(u)*L,y:b.y+uy*L*u+ny*bp(u)*L});
+  const fold=(a,ref)=>{let d=Math.atan2(Math.sin(a-ref),Math.cos(a-ref));if(d>Math.PI/2)d-=Math.PI;if(d<-Math.PI/2)d+=Math.PI;return d};
+  const c=Math.atan2(dy,dx);
+  // near-base section (follows the current curve)
+  const u0=.1,u1=lim>.42?.28:lim,p0=pt(u0),p1=pt(u1),m1=shaftAngle(p0.x,p0.y,p1.x,p1.y,w);if(!m1||m1.c<.25)return;
+  const r1=fold(m1.a,c); // tangent relative to the chord near the base
+  // further section: if visible, the change of angle along the shaft is its bend
+  if($('curve').checked&&lim>.42){const p2=pt(.32),p3=pt(lim),m2=shaftAngle(p2.x,p2.y,p3.x,p3.y,w);
+    if(m2&&m2.c>.25){const r2=fold(m2.a,c),uA=(u0+u1)/2,uB=(.32+lim)/2,B=cl((Math.tan(r1)-Math.tan(r2))/(8*(uB-uA)),-.3,.3);bend=cl(bend+.35*(B-bend),-.3,.3)}else bend*=.9}
+  else if(!$('curve').checked)bend=0;
+  // turn the chord so the curve's tangent near the base matches the shaft
+  const want=r1-Math.atan(4*bend*(1-2*(u0+u1)/2));
+  const na=c+cl(want*.5,-.07,.07);axis.tx=axis.bx+Math.cos(na)*L/vw;axis.ty=axis.by+Math.sin(na)*L/vh;
+}
+// a hand is whatever is moving on the shaft when no mouth is touching it
+function autoHand(){
+  const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L,{w}=shaftW(),s=Math.max(w*1.6,16);
+  // movement must be ON the shaft, clearly stronger than just beside it (so a nearby mouth or body doesn't count)
+  const q=Math.max(w,12),at=(u,side)=>{const x=b.x+dx*u+nx*(bp(u)*L+side),y=b.y+dy*u+ny*(bp(u)*L+side);return motionIn({x:x-q/2,y:y-q/2,w:q,h:q})};
+  if(handCool>0){handCool-=6;return}
+  let best=0,bu=-1;for(let u=.1;u<=1;u+=.03){const m=at(u,0),beside=Math.max(at(u,q*1.6),at(u,-q*1.6));if(m>2.2&&m>beside*1.5&&m>best){best=m;bu=u}}
+  // a face or mouth moving at the shaft is not a hand
+  if(bu>=0){const x=b.x+dx*bu+nx*bp(bu)*L,y=b.y+dy*bu+ny*bp(bu)*L;
+    for(const k of [trks.m,trks.f,...(trks.mx||[])])if(k&&Math.hypot(k.cx-x,k.cy-y)<Math.max(k.rw,k.rh)*.8)bu=-1}
+  // it has to keep showing up on the shaft (3 of the last 4 checks), not a single flicker
+  handCand.push(bu);if(handCand.length>4)handCand.shift();
+  if(bu<0||handCand.filter(v=>v>=0).length<3)return;
+  const x=b.x+dx*bu+nx*bp(bu)*L,y=b.y+dy*bu+ny*bp(bu)*L,z=Math.max(w*2.2,24);handCand=[];
+  const k=mkTrk({x:cl((x-z/2)/vw,0,1-z/vw),y:cl((y-z/2)/vh,0,1-z/vh),w:z/vw,h:z/vh});k.auto=true;k.miss=0;trks.h=k;
+}
+// head fallback: learn head→depth while the mouth is visible; otherwise scale the head's recent bobbing to the usual depth range
+let cal=null,cX=[],cY=[],hr=[],dLo=.15,dHi=.9,faceFix=null,mouthAdds=[],centerShift=null,mUse=999,handCand=[],handCool=0,noGenN=0,lostOut=false,dropMouth=false;
+function resetCal(){cal=null;cX=[];cY=[];hr=[]}
+function calAdd(h,f){
+  cX.push(h);cY.push(f);if(cX.length>450){cX.shift();cY.shift()}
+  if(cX.length<45||cX.length%15)return;
+  const n=cX.length;let mx=0,my=0;for(let i=0;i<n;i++){mx+=cX[i];my+=cY[i]}mx/=n;my/=n;
+  let sxx=0,syy=0,sxy=0;for(let i=0;i<n;i++){const a=cX[i]-mx,b=cY[i]-my;sxx+=a*a;syy+=b*b;sxy+=a*b}
+  const r=sxy/Math.sqrt(sxx*syy||1);
+  cal=Math.abs(r)>.6&&sxx>1e-6?{b:sxy/sxx,a:my-sxy/sxx*mx,r}:null;
+  const srt=[...cY].sort((a,b)=>a-b);dLo=cl(srt[Math.floor(n*.05)],0,1);dHi=cl(srt[Math.floor(n*.95)],0,1);if(dHi-dLo<.2){dLo=.15;dHi=.9}
+}
+function headDepth(h){
+  if(cal)return cl(cal.a+cal.b*h,-.1,1.1);
+  if(hr.length<20)return null;
+  let lo=1e9,hi=-1e9;for(const v of hr){if(v<lo)lo=v;if(v>hi)hi=v}
+  if(hi-lo<.02)return (dLo+dHi)/2;
+  return dLo+(h-lo)/(hi-lo)*(dHi-dLo);
+}
+// adaptive smoothing: steady when slow, no lag when fast; restarts when the source changes
+const oe={x:null,dx:0,t:0,s:null};
+function oneEuro(v,t,sk){
+  if(oe.x==null||sk!==oe.s||t<=oe.t||t-oe.t>.3){oe.x=v;oe.dx=0;oe.t=t;oe.s=sk;return v}
+  const dt=t-oe.t,al=c=>1/(1+1/(2*Math.PI*c*dt));oe.t=t;
+  oe.dx+=al(1)*((v-oe.x)/dt-oe.dx);oe.x+=al(2+15*Math.abs(oe.dx))*(v-oe.x);return oe.x;
+}
+// turn the line toward the active mouth/hand (it sits on the shaft), a few degrees per frame at most
+function turn(k,a){
+  const b=basePx(),rx=k.cx-b.x,ry=k.cy-b.y,pr=k.pr;k.pr={x:rx,y:ry};
+  if(a.f<.3)return; // too close to the base to judge the angle
+  const vw=k.vw,vh=k.vh,dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy),c=Math.atan2(dy,dx);
+  // skip frames where the mouth is mainly moving sideways off the shaft (leaving), so the line doesn't chase it
+  if(pr){const ux=dx/L,uy=dy/L,vx=rx-pr.x,vy=ry-pr.y,par=Math.abs(vx*ux+vy*uy),perp=Math.abs(vx*uy-vy*ux);if(perp>1.5*par&&perp>L*.005)return}
+  const d=Math.atan2(a.p-bp(a.u),a.u);
+  const na=c+cl(d*.25,-.09,.09);
+  axis.tx=axis.bx+Math.cos(na)*L/vw;axis.ty=axis.by+Math.sin(na)*L/vh;
+}
+// ---- camera-shift compensation: whole-frame shift between frames ----
+let gPrev=null;const GW=128;
+function gmc(){
+  const vw=vid.videoWidth,vh=vid.videoHeight,GH=Math.round(GW*vh/vw),g=zm(crop(0,0,vw,vh,GW,GH)),R=10;
+  let bx=0,by=0;
+  if(gPrev){let best=1e30;
+    for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){let s=0;
+      for(let y=R;y<GH-R&&s<best;y+=2){const a=y*GW,b=(y+dy)*GW+dx;for(let x=R;x<GW-R;x+=2){const v=gPrev[a+x]-g[b+x];s+=v<0?-v:v}}
+      if(s<best){best=s;bx=dx;by=dy}}
+  }
+  let cut=false;
+  if(gPrev){
+    // how different is the whole picture after lining it up? a sudden big jump = a cut
+    let e=0,n=0;const M=new Float32Array(GW*GH),R2=10;
+    for(let y=R2;y<GH-R2;y++){const a=y*GW,b=(y+by)*GW+bx;for(let x=R2;x<GW-R2;x++){const v=Math.abs(gPrev[a+x]-g[b+x]);M[a+x]=v;e+=v;n++}}
+    e/=n||1;
+    if(eAvg>0&&e>Math.max(4*eAvg,25)){cut=true;motion=null}
+    else{eAvg=eAvg?eAvg*.9+e*.1:e;
+      if(!motion||motion.length!==M.length)motion=M;else for(let i=0;i<M.length;i++)motion[i]=motion[i]*.7+M[i]*.3;
+      let m=0;for(const v of motion)m+=v;mMean=m/motion.length}
+  }
+  gPrev=g;return {dx:bx*vw/GW,dy:by*vh/GH,cut};
+}
+let motion=null,mMean=1,eAvg=0,cutFlag=false;
+// how much movement is inside a box, compared with the frame as a whole (1 = average)
+function motionIn(b){
+  if(!motion)return 1;const vw=vid.videoWidth,vh=vid.videoHeight,GH=Math.round(GW*vh/vw);
+  const x0=Math.max(0,Math.floor(b.x/vw*GW)),x1=Math.min(GW,Math.ceil((b.x+b.w)/vw*GW)),y0=Math.max(0,Math.floor(b.y/vh*GH)),y1=Math.min(GH,Math.ceil((b.y+b.h)/vh*GH));
+  let s=0,n=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){s+=motion[y*GW+x];n++}
+  return n?s/n/(mMean+1e-3):0;
+}
+// movement between two moments (used by the scan, which jumps around the video)
+async function motionAt(t){
+  const vw=vid.videoWidth,vh=vid.videoHeight,GH=Math.round(GW*vh/vw);
+  await seekTo(t);const a=zm(crop(0,0,vw,vh,GW,GH));await seekTo(Math.min(vid.duration-.01,t+.15));const b=zm(crop(0,0,vw,vh,GW,GH));
+  motion=new Float32Array(GW*GH);let m=0;for(let i=0;i<a.length;i++){motion[i]=Math.abs(a[i]-b[i]);m+=motion[i]}mMean=m/motion.length;
+  await seekTo(t);
+}
+// ---- re-finding the marked area after a cut or big camera move ----
+let gal=[],axisNew=false,state='track',lostAt=0;
+const TS=16;
+function ncc(I,W,H,t,tw,th,tn,step){
+  let best=-2,bu=0,bv=0;const n=tw*th;
+  for(let v=0;v+th<=H;v+=step)for(let u=0;u+tw<=W;u+=step){
+    let si=0,sq=0,sc2=0;
+    for(let y=0;y<th;y++){const r=(v+y)*W+u,rt=y*tw;for(let x=0;x<tw;x++){const p=I[r+x];si+=p;sq+=p*p;sc2+=p*t[rt+x]}}
+    const vr=sq-si*si/n;if(vr<=n*4)continue;
+    const c=sc2/(Math.sqrt(vr)*tn);if(c>best){best=c;bu=u;bv=v}
+  }
+  return {c:best,u:bu,v:bv};
+}
+function tmpl(x,y,w,h,tw,th){const t=zm(crop(x,y,w,h,tw,th));let s=0;for(const v of t)s+=v*v;return {t,tn:Math.sqrt(s)||1}}
+function tTmpl(k){
+  if(!k)return null;const r=Math.max(k.rw,k.rh),tw=Math.max(6,Math.round(TS*k.rw/r)),th=Math.max(6,Math.round(TS*k.rh/r));
+  return {...tmpl(k.cx-k.rw/2,k.cy-k.rh/2,k.rw,k.rh,tw,th),tw,th,trw:k.rw,trh:k.rh};
+}
+function remember(){
+  const vw=trkB.vw,vh=trkB.vh,bp=trkB.rw;
+  curE={B:tmpl(trkB.cx-bp*.35,trkB.cy-bp*.35,bp*.7,bp*.7,TS,TS),T:{m:tTmpl(trks.m),h:tTmpl(trks.h)},bp,ox:trkB.ox,oy:trkB.oy,tipx:(axis.tx-axis.bx)*vw,tipy:(axis.ty-axis.by)*vh};
+  gal.push(curE);if(gal.length>8)gal.shift();
+}
+function reacquire(){
+  const vw=vid.videoWidth,vh=vid.videoHeight;
+  for(const e of gal){
+    let top={c:-2};
+    for(const s of [.7,.8,.9,1,1.1,1.25,1.4,1.6]){
+      const f=TS/(e.bp*.7*s),W=Math.round(vw*f),H=Math.round(vh*f);if(W<TS+2||H<TS+2)continue;
+      const r=ncc(crop(0,0,vw,vh,W,H),W,H,e.B.t,TS,TS,e.B.tn,2);
+      if(r.c>top.c)top={...r,s,f};
+    }
+    if(top.c<.6)continue;
+    const s=top.s,bcx=(top.u+TS/2)/top.f,bcy=(top.v+TS/2)/top.f,bpx=bcx+e.ox*s,bpy=bcy+e.oy*s,tpx=bpx+e.tipx*s,tpy=bpy+e.tipy*s;
+    const m=null,h=findNear(e.T.h,s,bpx,bpy,tpx,tpy,.55); // mouths come back only from faces the AI sees
+    axis={bx:bpx/vw,by:bpy/vh,tx:tpx/vw,ty:tpy/vh};
+    trks={m,h};curE=e;curS=s;
+    const bb=e.bp*s;trkB=mkTrk({x:(bcx-bb/2)/vw,y:(bcy-bb/2)/vh,w:bb/vw,h:bb/vh});trkB.ox=e.ox*s;trkB.oy=e.oy*s;
+    gPrev=null;return true;
+  }
+  return false;
+}
+function baseNow(){return trkB?{x:(trkB.cx+trkB.ox)/trkB.vw,y:(trkB.cy+trkB.oy)/trkB.vh}:{x:axis.bx,y:axis.by}}
+const boxOf=k=>({x:(k.cx-k.rw/2)/k.vw,y:(k.cy-k.rh/2)/k.vh,w:k.rw/k.vw,h:k.rh/k.vh});
+function trkStep(k){
+  // predict from recent speed (fast strokes stay inside the search window)
+  const px=k.cx,py=k.cy;k.cx+=k.vx;k.cy+=k.vy;
+  const qx=k.cx,qy=k.cy;trkCoarse(k);
+  let r=trkMatch(k,8);
+  if(!r){k.cx=qx;k.cy=qy;r=trkMatch(k)} // wide search misled (e.g. flat area): fall back to the full search
+  if(!r){k.cx=px;k.cy=py;k.vx*=.5;k.vy*=.5;return null}
+  const lim=k.M/k.s*.6;k.vx=cl(.5*k.vx+.5*(k.cx-px),-lim,lim);k.vy=cl(.5*k.vy+.5*(k.cy-py),-lim,lim);
+  return true;
+}
+// wide search at half resolution (reaches twice as far), then a fine search around it
+function trkCoarse(k){
+  const s2=k.s/2,tw=Math.max(4,k.tw>>1),th=Math.max(4,k.th>>1),mv=k.M/s2;
+  const x0=Math.max(0,k.cx-k.rw/2-mv),y0=Math.max(0,k.cy-k.rh/2-mv),x1=Math.min(k.vw,k.cx+k.rw/2+mv),y1=Math.min(k.vh,k.cy+k.rh/2+mv);
+  const SW=Math.round((x1-x0)*s2),SH=Math.round((y1-y0)*s2);
+  if(SW<=tw||SH<=th)return;
+  const B=crop(x0,y0,x1-x0,y1-y0,SW,SH),T=new Float32Array(tw*th),W=k.tw;
+  for(let y=0;y<th;y++)for(let x=0;x<tw;x++){const a=2*y*W+2*x;T[y*tw+x]=(k.T[a]+k.T[a+1]+k.T[a+W]+k.T[a+W+1])/4}
+  let best=1e30,bu=0,bv=0;const cu=(k.cx-k.rw/2-x0)*s2,cv=(k.cy-k.rh/2-y0)*s2,pen=tw*th*.6;
+  for(let v=0;v+th<=SH;v++)for(let u=0;u+tw<=SW;u++){
+    let m=0;for(let y=0;y<th;y++){const r=(v+y)*SW+u;for(let x=0;x<tw;x++)m+=B[r+x]}m/=tw*th;
+    let s=pen*(Math.abs(u-cu)+Math.abs(v-cv)); // when matches are equally good, stay near the prediction
+    for(let y=0;y<th&&s<best;y++){const r=(v+y)*SW+u,rt=y*tw;for(let x=0;x<tw;x++){const d=B[r+x]-m-T[rt+x];s+=d<0?-d:d}}
+    if(s<best){best=s;bu=u;bv=v}
+  }
+  k.cx=x0+(bu+tw/2)/s2;k.cy=y0+(bv+th/2)/s2;
+}
+function trkMatch(k,M){
+  const mv=(M||k.M)/k.s;
+  const x0=Math.max(0,k.cx-k.rw/2-mv),y0=Math.max(0,k.cy-k.rh/2-mv),x1=Math.min(k.vw,k.cx+k.rw/2+mv),y1=Math.min(k.vh,k.cy+k.rh/2+mv);
+  const SW=Math.round((x1-x0)*k.s),SH=Math.round((y1-y0)*k.s);
+  if(SW<=k.tw||SH<=k.th)return null;
+  const B=crop(x0,y0,x1-x0,y1-y0,SW,SH),tw=k.tw,th=k.th,T=k.T,nu=SW-tw+1,nv=SH-th+1;
+  const C=new Float64Array(nu*nv);let best=1e30,bu=0,bv=0;
+  for(let v=0;v<nv;v++)for(let u=0;u<nu;u++){
+    let m=0;for(let y=0;y<th;y++){const r=(v+y)*SW+u;for(let x=0;x<tw;x++)m+=B[r+x]}m/=tw*th;
+    let s=0;
+    for(let y=0;y<th&&s<best;y++){const r=(v+y)*SW+u,rt=y*tw;for(let x=0;x<tw;x++){const d=B[r+x]-m-T[rt+x];s+=d<0?-d:d}}
+    C[v*nu+u]=s;if(s<best){best=s;bu=u;bv=v}
+  }
+  const e=best/(tw*th);
+  if(k.n>10&&e>Math.max(3*k.avg,12))return null;
+  k.avg=k.n?k.avg*.95+e*.05:e;k.n++;
+  const sub=(l,c,r)=>{const d=l-2*c+r;return d>0&&l<1e29&&r<1e29?cl(.5*(l-r)/d,-.5,.5):0};
+  const su=bu>0&&bu<nu-1?sub(C[bv*nu+bu-1],best,C[bv*nu+bu+1]):0;
+  const sv=bv>0&&bv<nv-1?sub(C[(bv-1)*nu+bu],best,C[(bv+1)*nu+bu]):0;
+  k.cx=x0+(bu+su)/k.s+k.rw/2;k.cy=y0+(bv+sv)/k.s+k.rh/2;
+  // adapt template slowly
+  const P=new Float32Array(tw*th);for(let y=0;y<th;y++)for(let x=0;x<tw;x++)P[y*tw+x]=B[(bv+y)*SW+bu+x];zm(P);
+  // adapt to the new look, but stay tied to the original so the box can't wander off
+  const T0=k.T0;for(let i=0;i<T.length;i++)T[i]=T[i]*.85+P[i]*.12+T0[i]*.03;
+  return true;
+}
+// ---------- AI detection (NudeNet, runs on this device) ----------
+const LBL=["FEMALE_GENITALIA_COVERED","FACE_FEMALE","BUTTOCKS_EXPOSED","FEMALE_BREAST_EXPOSED","FEMALE_GENITALIA_EXPOSED","MALE_BREAST_EXPOSED","ANUS_EXPOSED","FEET_EXPOSED","BELLY_COVERED","FEET_COVERED","ARMPITS_COVERED","ARMPITS_EXPOSED","FACE_MALE","BELLY_EXPOSED","MALE_GENITALIA_EXPOSED","ANUS_COVERED","FEMALE_BREAST_COVERED","BUTTOCKS_COVERED"];
+const GEN=[14,4],FACE=[1,12],BODY=[13,8,5],DS=320; // body: belly (bare/covered), male chest
+let det=null,detP=null,dets=[],anchor=null,detBusy=false,detNext=0,fix=null,liveD=null;
+const dcv=document.createElement('canvas');dcv.width=dcv.height=DS;const dcx=dcv.getContext('2d',{willReadFrequently:true});
+function loadDet(){
+  if(det)return Promise.resolve(det);
+  if(detP)return detP;
+  detP=(async()=>{
+    setStatus('Loading the AI detector (about 23 MB, first time only)…');
+    await new Promise((ok,no)=>{const s=document.createElement('script');s.src='ort.wasm.min.js';s.onload=ok;s.onerror=()=>no(new Error('runtime'));document.head.appendChild(s)});
+    ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=new URL('./',location.href).href;
+    const r=await fetch('nudenet-model.js');if(!r.ok)throw new Error('model');const tot=+r.headers.get('Content-Length')||16200236;const rd=r.body.getReader();const parts=[];let got=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;setStatus(`Loading the AI detector… <b>${Math.min(99,Math.round(got/tot*100))}%</b>`)}
+    const all=new Uint8Array(got);let o=0;for(const p of parts){all.set(p,o);o+=p.length}
+    const txt=new TextDecoder().decode(all),b64=txt.slice(txt.indexOf('"')+1,txt.lastIndexOf('"')),bin=atob(b64),buf=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+    det=await ort.InferenceSession.create(buf,{executionProviders:['wasm']});
+    return det;
+  })().catch(e=>{detP=null;throw e});
+  return detP;
+}
+const iou=(a,b)=>{const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)),i=x*y;return i/(a.w*a.h+b.w*b.h-i||1)};
+async function detect(r){
+  const vw=vid.videoWidth,vh=vid.videoHeight;r=r||{x:0,y:0,w:vw,h:vh};const k=DS/Math.max(r.w,r.h);
+  dcx.fillStyle='#000';dcx.fillRect(0,0,DS,DS);dcx.drawImage(vid,r.x,r.y,r.w,r.h,0,0,r.w*k,r.h*k);
+  const px=dcx.getImageData(0,0,DS,DS).data,N=DS*DS,inp=new Float32Array(3*N);
+  for(let i=0;i<N;i++){inp[i]=px[i*4]/255;inp[N+i]=px[i*4+1]/255;inp[2*N+i]=px[i*4+2]/255}
+  const out=await det.run({images:new ort.Tensor('float32',inp,[1,3,DS,DS])});
+  const t=out[Object.keys(out)[0]],o=t.data,n=t.dims[2],c=[];
+  for(let j=0;j<n;j++){let b=0,s=0;for(let q=0;q<18;q++){const v=o[(4+q)*n+j];if(v>s){s=v;b=q}}
+    if(s<(GEN.includes(b)?.22:.3)||!(GEN.includes(b)||FACE.includes(b)||BODY.includes(b)))continue;
+    const w=o[2*n+j]/k,h=o[3*n+j]/k;c.push({cls:b,s,x:r.x+o[j]/k-w/2,y:r.y+o[n+j]/k-h/2,w,h})}
+  c.sort((a,b)=>b.s-a.s);const keep=[];
+  for(const d of c)if(!keep.some(e=>e.cls===d.cls&&iou(e,d)>.45))keep.push(d);
+  return keep;
+}
+const isGen=d=>GEN.includes(d.cls),isFace=d=>FACE.includes(d.cls);
+// look twice: the whole frame, then zoomed in where the genitals were last seen (or the middle of the frame),
+// so small genitals get several times more pixels; results are merged
+async function detectAll(){
+  const vw=vid.videoWidth,vh=vid.videoHeight,full=await detect();
+  let r=null;
+  if(axis){const bx=axis.bx*vw,by=axis.by*vh,tx=axis.tx*vw,ty=axis.ty*vh,L=Math.hypot(tx-bx,ty-by),cx=(bx+tx)/2,cy=(by+ty)/2,sz=Math.max(L*2.2,Math.min(vw,vh)*.35);
+    r={x:cx-sz/2,y:cy-sz/2,w:sz,h:sz}}
+  else if(!full.some(isGen)){const sz=Math.min(vw,vh)*.7;r={x:(vw-sz)/2,y:(vh-sz)/2,w:sz,h:sz}}
+  if(!r)return full;
+  r.x=cl(r.x,0,vw-1);r.y=cl(r.y,0,vh-1);r.w=Math.min(r.w,vw-r.x);r.h=Math.min(r.h,vh-r.y);
+  if(r.w*r.h>vw*vh*.6)return full; // zooming in wouldn't add detail
+  const zoom=await detect(r),out=full.slice();
+  for(const d of zoom){const same=out.findIndex(e=>e.cls===d.cls&&iou(e,d)>.4);if(same<0)out.push(d);else if(d.s>out[same].s)out[same]=d}
+  return out.sort((a,b)=>b.s-a.s);
+}
+const mouthPt=f=>({x:f.x+f.w/2,y:f.y+f.h*.72});
+const mouthBox=f=>({x:f.x+f.w*.25,y:f.y+f.h*.55,w:f.w*.5,h:f.h*.35});
+function nearFace(g,ds,maxD){ // the face whose mouth is close to the genitals and where the movement is
+  let best=null,bs=-1e9;const gc={x:g.x+g.w/2,y:g.y+g.h/2};
+  for(const f of ds)if(isFace(f)){const m=mouthPt(f),d=Math.hypot(m.x-gc.x,m.y-gc.y);if(d>maxD)continue;
+    const sc=Math.min(motionIn(mouthBox(f)),4)-1.5*d/maxD;if(sc>bs){bs=sc;best=f}}
+  return best;
+}
+function pickGen(ds,near){const gs=ds.filter(isGen);if(!gs.length)return null;
+  if(!near){const sc=a=>(a.cls===14?1:0)+a.s+.35*Math.min(motionIn({x:a.x-a.w*.5,y:a.y-a.h*.5,w:a.w*2,h:a.h*2}),4);return gs.sort((a,b)=>sc(b)-sc(a))[0]} // genitals first, then where it's moving
+  return gs.sort((a,b)=>Math.hypot(a.x+a.w/2-near.x,a.y+a.h/2-near.y)-Math.hypot(b.x+b.w/2-near.x,b.y+b.h/2-near.y))[0]}
+// line from a detected genital box: base at the end away from the face, tip toward it
+// direction of the shaft from the picture itself: its edges run along it, so the strongest edge direction gives the axis
+function shaftAngle(px,py,qx,qy,halfW,box){
+  const vw=vid.videoWidth,vh=vid.videoHeight;
+  let x0,y0,x1,y1;
+  if(box){x0=box.x;y0=box.y;x1=box.x+box.w;y1=box.y+box.h}
+  else{const m=halfW*1.6;x0=Math.min(px,qx)-m;x1=Math.max(px,qx)+m;y0=Math.min(py,qy)-m;y1=Math.max(py,qy)+m}
+  x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(vw,x1);y1=Math.min(vh,y1);
+  const W=x1-x0,H=y1-y0;if(W<8||H<8)return null;
+  const sc=Math.min(1,64/Math.max(W,H)),ow=Math.max(8,Math.round(W*sc)),oh=Math.max(8,Math.round(H*sc)),g=crop(x0,y0,W,H,ow,oh);
+  const dx=qx-px,dy=qy-py,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;let xx=0,yy=0,xy=0;
+  for(let y=1;y<oh-1;y++)for(let x=1;x<ow-1;x++){
+    if(!box){const vx=x0+(x+.5)*W/ow-px,vy=y0+(y+.5)*H/oh-py,t=cl((vx*ux+vy*uy)/L,0,1);if(Math.hypot(vx-ux*t*L,vy-uy*t*L)>halfW*1.4)continue}
+    const i=y*ow+x; // Scharr filter: keeps diagonal edges at their true angle
+    const gx=3*(g[i-ow+1]-g[i-ow-1])+10*(g[i+1]-g[i-1])+3*(g[i+ow+1]-g[i+ow-1]),gy=3*(g[i+ow-1]-g[i-ow-1])+10*(g[i+ow]-g[i-ow])+3*(g[i+ow+1]-g[i-ow+1]);
+    xx+=gx*gx;yy+=gy*gy;xy+=gx*gy}
+  const tr=xx+yy;if(tr<1e-3)return null;
+  return {a:.5*Math.atan2(2*xy,xx-yy)+Math.PI/2,c:Math.sqrt((xx-yy)**2+4*xy*xy)/tr};
+}
+// where the male body is relative to the genitals: belly or chest first, then a male face that isn't the mouth in use
+function bodyCue(g,ds,face){
+  if(!ds)return null;const gc={x:g.x+g.w/2,y:g.y+g.h/2};let best=null,bs=Math.max(g.w,g.h)*5;
+  for(const q of ds){const body=BODY.includes(q.cls);if(!body&&!(q.cls===12&&q!==face))continue;
+    const c={x:q.x+q.w/2,y:q.y+q.h/2},sc=Math.hypot(c.x-gc.x,c.y-gc.y)*(body?1:1.8);if(sc<bs){bs=sc;best=c}}
+  return best;
+}
+// is this face's mouth actually at the shaft (along it, within reach of its line)?
+function atShaft(f,L){if(!f||!L)return false;const m=mouthPt(f),dx=L.tx-L.bx,dy=L.ty-L.by,l2=dx*dx+dy*dy||1,px=m.x-L.bx,py=m.y-L.by,u=(px*dx+py*dy)/l2,off=Math.abs(px*dy-py*dx)/l2;return u>-.2&&u<1.4&&off<.45}
+function lineFrom(g,face,len,prevDir,ds){
+  const gc={x:g.x+g.w/2,y:g.y+g.h/2};let dir;
+  // the angle comes from the genitals; a face (or the previous line) only decides which end is the tip
+  const sa=shaftAngle(0,0,0,0,0,g);
+  if(sa&&sa.c>.2)dir={x:Math.cos(sa.a),y:Math.sin(sa.a)};else dir=g.w>g.h?{x:1,y:0}:{x:0,y:-1};
+  // the base is the end joined to the male body; the tip points away from it (a mouth or the last line only if no body is seen)
+  const bc=bodyCue(g,ds,face);
+  const fNear=face&&(m=>{const vx=m.x-gc.x,vy=m.y-gc.y,dd=Math.hypot(vx,vy)||1;return dd<Math.max(g.w,g.h)*1.2&&Math.abs((vx*dir.x+vy*dir.y)/dd)>.7})(mouthPt(face)); // only a face lined up at the end of the shaft says which end is the tip
+  const hint=bc?{x:gc.x-bc.x,y:gc.y-bc.y}:fNear?{x:mouthPt(face).x-gc.x,y:mouthPt(face).y-gc.y}:prevDir?{...prevDir}:{x:0,y:-1};
+  if(dir.x*hint.x+dir.y*hint.y<0){dir.x=-dir.x;dir.y=-dir.y}
+  const L=Math.hypot(dir.x,dir.y)||1;dir.x/=L;dir.y/=L;
+  const half=Math.abs(dir.x)*g.w/2+Math.abs(dir.y)*g.h/2,b={x:gc.x-dir.x*half*.85,y:gc.y-dir.y*half*.85};
+  len=len||half*2*.9;
+  if(face){const m=mouthPt(face),px=m.x-b.x,py=m.y-b.y,along=px*dir.x+py*dir.y,side=Math.abs(px*dir.y-py*dir.x);
+    if(side<Math.min(g.w,g.h)*1.2&&along>0)len=Math.max(len,along+face.h*.12)} // a mouth on the shaft: the tip sits inside it
+  return {bx:b.x,by:b.y,tx:b.x+dir.x*len,ty:b.y+dir.y*len};
+}
+const toNorm=l=>({bx:l.bx/vid.videoWidth,by:l.by/vid.videoHeight,tx:l.tx/vid.videoWidth,ty:l.ty/vid.videoHeight});
+let ratios=[];
+const atEdge=g=>g.x<3||g.y<3||g.x+g.w>vid.videoWidth-3||g.y+g.h>vid.videoHeight-3;
+function noteRatio(ds){const g=pickGen(ds);if(g&&!atEdge(g)&&g.s>.4){ratios.push(Math.max(g.w,g.h)/Math.min(g.w,g.h));if(ratios.length>2000)ratios.shift()}}
+function bestRatio(){if(ratios.length<3)return null;const r=[...ratios].sort((a,b)=>a-b);return r[Math.floor(r.length*.9)]}
+function curR(){if(!anchor||!trkB)return null;const vw=vid.videoWidth,vh=vid.videoHeight;return Math.hypot((axis.tx-axis.bx)*vw,(axis.ty-axis.by)*vh)/(anchor.short*curS)}
+const PRIOR=2.8; // typical length ÷ width when nothing clear has been seen yet
+function lenFor(g,face){ // full length from the width, even when part is hidden (mouth, hand, frame edge)
+  const sh=Math.min(g.w,g.h),vis=Math.max(g.w,g.h)/sh,R=bestRatio();
+  if(R)return {len:R*sh,how:`learned from ${ratios.length} clear view${ratios.length===1?'':'s'}`};
+  const covered=atEdge(g)||(face&&(m=>m.x>g.x-g.w*.3&&m.x<g.x+g.w*1.3&&m.y>g.y-g.h*.3&&m.y<g.y+g.h*1.3)(mouthPt(face)));
+  return covered&&vis<PRIOR?{len:PRIOR*sh,how:'estimated, part is hidden'}:{len:vis*sh,how:'from this view'};
+}
+function setAnchor(ds){ // remember girth and length so the line can be rebuilt at any zoom
+  const vw=vid.videoWidth,vh=vid.videoHeight,b={x:axis.bx*vw,y:axis.by*vh},g=pickGen(ds,b);
+  anchor=g&&Math.hypot(g.x+g.w/2-b.x,g.y+g.h/2-b.y)<Math.max(g.w,g.h)*1.2?{short:Math.min(g.w,g.h),len:Math.hypot((axis.tx-axis.bx)*vw,(axis.ty-axis.by)*vh)}:null;
+}
+$('af').onclick=async()=>{
+  if(!vid.duration||analyzing)return;vid.pause();
+  try{await loadDet()}catch(e){setStatus('The AI detector could not load in this browser.');return}
+  setStatus('Looking…');
+  const ds=await detectAll();dets=ds;noteRatio(ds);
+  const g=pickGen(ds);
+  if(!g){setStatus('No genitals found in this frame. Try a clearer frame, or mark the base and tip by hand.');drawOv();return}
+  const vw=vid.videoWidth,f=nearFace(g,ds,Math.max(g.w,g.h)*2.5);
+  const LF=lenFor(g,f);
+  axis=toNorm(lineFrom(g,f,LF.len,null,ds));axisNew=true;
+  const N=b=>({x:b.x/vw,y:b.y/vid.videoHeight,w:b.w/vw,h:b.h/vid.videoHeight});
+  if(f&&atShaft(f,{bx:axis.bx*vw,by:axis.by*vid.videoHeight,tx:axis.tx*vw,ty:axis.ty*vid.videoHeight})){boxes.m=N(mouthBox(f));boxes.f=N(f)}else{boxes.m=null;boxes.f=null}
+  const gc={x:g.x+g.w/2,y:g.y+g.h/2},R=Math.max(g.w,g.h)*2.5;
+  boxes.mx=ds.filter(q=>isFace(q)&&q!==f&&Math.hypot(mouthPt(q).x-gc.x,mouthPt(q).y-gc.y)<R).slice(0,3).map(q=>N(mouthBox(q)));
+  setAnchor(ds);
+  setStatus(`Found genitals (${Math.round(g.s*100)}%), length ≈ ${(LF.len/Math.min(g.w,g.h)).toFixed(1)}× its width (${LF.how})`+(f?` and ${1+boxes.mx.length} face${boxes.mx.length?'s':''}. Line and mouth box${boxes.mx.length?'es':''} placed.`:'. No face nearby, so draw the mouth or hand box.')+' Check the line; tap Swap ends if Base and Tip are backwards.');
+  drawOv();
+};
+$('sw').onclick=()=>{if(!axis)return;axis={bx:axis.tx,by:axis.ty,tx:axis.bx,ty:axis.by};bend=-bend;bendPts=[];axisNew=true;anchor=null;drawOv()};
+// periodic check while tracking: run the detector and queue a correction
+function detTick(t){
+  if(!det||!$('useai').checked||detBusy)return;
+  if(state!=='search'&&t<detNext)return;
+  detBusy=true;detNext=t+.5;
+  detectAll().then(ds=>{dets=ds;noteRatio(ds);
+    const vw=vid.videoWidth,vh=vid.videoHeight,b=trkB?basePx():{x:axis.bx*vw,y:axis.by*vh},g=anchor?pickGen(ds,cutFlag||state==='search'?null:b):null;
+    // keep a head box on the face nearest the current head (or the tip)
+    const ref=trks.f?{x:trks.f.cx,y:trks.f.cy}:{x:b.x+(axis.tx-axis.bx)*vw,y:b.y+(axis.ty-axis.by)*vh};let bf=null,bd=1e9;
+    for(const q of ds)if(isFace(q)){const d=Math.hypot(q.x+q.w/2-ref.x,q.y+q.h/2-ref.y);if(d<bd){bd=d;bf=q}}
+    if(bf&&trkB&&state!=='search'&&$('headfb').checked)faceFix=bf;
+    if(ds.some(isGen))noGenN=0;else noGenN++;
+    if(state==='search'&&!ds.some(isGen)&&!ho&&!hoStart&&(lostOut||(cutFlag&&noGenN>=3))){let mb=null,mm=1.4;for(const q of ds)if(isFace(q)){const m=motionIn(q);if(m>mm){mm=m;mb=q}}if(mb)hoStart=mb}
+    {const fs=ds.filter(isFace);if(fs.length)for(const k of [trks.m,...(trks.mx||[])]){if(!k)continue;
+      const ok=fs.some(q=>{const mb=mouthBox(q);return Math.hypot(mb.x+mb.w/2-k.cx,mb.y+mb.h/2-k.cy)<Math.max(q.w,q.h)*.6});k.noFace=ok?0:(k.noFace||0)+1}}
+    if(trkB&&state!=='search'){
+      const dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L2=dx*dx+dy*dy||1;
+      mouthAdds=ds.filter(isFace).filter(q=>{const m=mouthPt(q),px=m.x-b.x,py=m.y-b.y,f=(px*dx+py*dy)/L2,off=Math.abs(px*dy-py*dx)/L2;return f>-.2&&f<1.6&&off<.35&&motionIn(mouthBox(q))>.8})}
+    // keep the base on the centre line of the genitals (sideways nudge only)
+    if(g&&trkB&&state!=='search'){const dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L,gx=g.x+g.w/2-b.x,gy=g.y+g.h/2-b.y;
+      const uc=(gx*dx+gy*dy)/(L*L),pc=(gx*nx+gy*ny)/L,sh=(pc-bp(cl(uc,0,1)))*L;
+      if(Math.abs(sh)>2&&Math.abs(sh)<Math.max(g.w,g.h))centerShift={x:nx*sh,y:ny*sh}}
+    if(g){const len=Math.max(anchor.len/anchor.short,bestRatio()||0)*Math.min(g.w,g.h),f=nearFace(g,ds,len*1.6);
+      if(trks.m&&Math.hypot(trks.m.cx-g.x-g.w/2,trks.m.cy-g.y-g.h/2)>len*1.4)dropMouth=true; // mouth wandered off: drop it, keep the genitals
+      const Ln=lineFrom(g,f,len,{x:(axis.tx-axis.bx)*vw,y:(axis.ty-axis.by)*vh},ds);
+      fix={line:Ln,face:atShaft(f,Ln)?f:null,scl:Math.min(g.w,g.h)/anchor.short,force:false}}
+  }).catch(()=>{}).finally(()=>{detBusy=false});
+}
+// apply a queued correction on the next frame (keeps tracking in step)
+function applyFix(){
+  const F=fix;fix=null;if(!F||!curE)return false;
+  const vw=vid.videoWidth,vh=vid.videoHeight,L=F.line,len=Math.hypot(L.tx-L.bx,L.ty-L.by);
+  if(state!=='search'&&trkB&&!F.force){const b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh;
+    let da=Math.atan2(L.ty-L.by,L.tx-L.bx)-Math.atan2(dy,dx);da=Math.abs(Math.atan2(Math.sin(da),Math.cos(da)));
+    if(Math.hypot(b.x-L.bx,b.y-L.by)<.2*len&&da<.21)return false} // base and angle both still right (the angle is corrected with or without a face)
+  axis=toNorm(L);curS=F.scl;
+  trkB=mkBase(L.bx,L.by,curE.bp*F.scl);
+  const usesMouth=curE.T.m||(trks.mx&&trks.mx.length);
+  let m=F.face&&usesMouth?mkTrk((b=>({x:cl(b.x/vw,0,1),y:cl(b.y/vh,0,1),w:b.w/vw,h:b.h/vh}))(mouthBox(F.face))):null;
+  const h=findNear(curE.T.h,F.scl,L.bx,L.by,L.tx,L.ty,.5,[m,trkB]);
+  const f=state==='search'?null:trks.f;
+  if(!m&&!h&&!f){if(state==='search')trkB=null;return false}
+  trks={m,h,f,mx:state==='search'?[]:(trks.mx||[])};gPrev=null;state='track';ho=null;hoStart=null;
+  if(cutFlag){cutFlag=false;remember()} // new shot: remember this person, not the last one
+  return true;
+}
+// ---------- auto-scan: sample the whole video, split into scenes, set up and track each one ----------
+function seekTo(t){return new Promise(r=>{let ok=false;const done=()=>{if(ok)return;ok=true;vid.removeEventListener('seeked',done);r()};vid.addEventListener('seeked',done);setTimeout(done,2000);vid.currentTime=t})}
+function sceneJump(a,b){return Math.hypot(a.x+a.w/2-b.x-b.w/2,a.y+a.h/2-b.y-b.h/2)>Math.max(b.w,b.h)*1.2||Math.max(Math.min(a.w,a.h),Math.min(b.w,b.h))/Math.min(Math.min(a.w,a.h),Math.min(b.w,b.h))>1.8}
+async function autoScan(){
+  if(scanning){if(scan)scan.stop=true;return}
+  if(!vid.duration||analyzing)return;
+  if(preview)stopPreview();vid.pause();
+  try{await loadDet()}catch(e){setStatus('The AI detector could not load in this browser.');return}
+  $('mode').value='depth';setMode();
+  scanning=true;scan={stop:false};$('scan').textContent='Scanning…';$('stop').disabled=false;
+  ['analyze','play','seek','clear','mode','mark','pm','px','ph','pf','rb','af','sw','chg','refine'].forEach(i=>$(i).disabled=true);
+  const D=vid.duration,st=D<=120?.5:D<=600?1:2,smp=[];let hits=0;
+  // 1. look through the video
+  for(let t=Math.min(.2,D/2);t<D&&!scan.stop;t+=st){
+    await seekTo(t);const ds=await detectAll();noteRatio(ds);const g=pickGen(ds);if(g)hits++;
+    smp.push({t,g,ds});dets=ds;drawOv();$('pfill').style.width=(t/D*100)+'%';
+    setStatus(`Scanning… <b>${fmt(t)}</b> of ${fmt(D)} · genitals seen in ${hits} frames`);
+  }
+  // 2. split into scenes (gaps or cuts), estimate full length from the most-exposed view
+  const scenes=[];let sc=null;
+  for(const x of smp){
+    if(!x.g){if(sc&&x.t-sc.last>2.5*st){scenes.push(sc);sc=null}continue}
+    if(sc&&(x.t-sc.last>2.5*st||sceneJump(x.g,sc.lastG))){scenes.push(sc);sc=null}
+    if(!sc)sc={items:[]};sc.items.push(x);sc.last=x.t;sc.lastG=x.g;
+  }
+  if(sc)scenes.push(sc);
+  let done=0,skipped=0,covered=0;
+  // 3. set up and track each scene
+  for(let i=0;i<scenes.length&&!scan.stop;i++){
+    const S=scenes[i],its=S.items,rs=its.map(x=>Math.max(x.g.w,x.g.h)/Math.min(x.g.w,x.g.h)).sort((a,b)=>a-b);
+    const unc=its.filter(x=>!atEdge(x.g)).map(x=>Math.max(x.g.w,x.g.h)/Math.min(x.g.w,x.g.h)).sort((a,b)=>a-b);
+    const ratio=unc.length>=2?unc[Math.floor(unc.length*.9)]:(bestRatio()||rs[Math.min(rs.length-1,Math.floor(rs.length*.9))]);
+    const start=its.find(x=>x.ds.some(isFace)&&nearFace(x.g,x.ds,ratio*Math.min(x.g.w,x.g.h)*1.6))||its[0];
+    const g=start.g,len=ratio*Math.min(g.w,g.h),f=nearFace(g,start.ds,len*1.6),vw=vid.videoWidth,vh=vid.videoHeight;
+    await motionAt(start.t);
+    const N=b=>({x:b.x/vw,y:b.y/vh,w:b.w/vw,h:b.h/vh}),gc={x:g.x+g.w/2,y:g.y+g.h/2};
+    axis=toNorm(lineFrom(g,f,len,null,start.ds));axisNew=true;
+    const Lp={bx:axis.bx*vw,by:axis.by*vh,tx:axis.tx*vw,ty:axis.ty*vh},fa=atShaft(f,Lp)?f:null;
+    boxes={m:fa?N(mouthBox(fa)):null,h:null,f:fa?N(fa):null,mx:start.ds.filter(q=>isFace(q)&&q!==f&&Math.hypot(mouthPt(q).x-gc.x,mouthPt(q).y-gc.y)<len*1.6&&motionIn(mouthBox(q))>.8&&atShaft(q,Lp)).slice(0,3).map(q=>N(mouthBox(q)))};
+    anchor={short:Math.min(g.w,g.h),len:Math.hypot((axis.tx-axis.bx)*vw,(axis.ty-axis.by)*vh)};
+    dets=start.ds;drawOv();
+    const end=Math.min(D,S.last+st);
+    setStatus(`Scene ${i+1} of ${scenes.length}: tracking <b>${fmt(start.t)}–${fmt(end)}</b>…`);
+    await startAnalyze(end);await waitDone();
+    done++;covered+=end-start.t;
+  }
+  if(!scan.stop&&scenes.length){await refine(true)}
+  scanning=false;const stopped=scan.stop;scan=null;$('scan').textContent='AI scan';$('stop').disabled=true;
+  ['analyze','play','seek','clear','mode','mark','pm','px','ph','pf','rb','af','sw','chg','scan','refine'].forEach(i=>$(i).disabled=false);
+  recompute();drawOv();
+  setStatus(stopped?`Auto-scan stopped. ${done} scene${done===1?'':'s'} tracked.`:
+    !scenes.length?'Auto-scan found no scenes with visible genitals. Try marking by hand.':
+    `AI scan done: <b>${done}</b> scene${done===1?'':'s'} tracked (${fmt(covered)} of video), then earlier parts fixed with what was learned. Only moments with a mouth or hand touching were written. Check the graph, then save or download.`);
+}
+$('scan').onclick=autoScan;
+// ---------- fix earlier parts with what was learned later ----------
+// set up from one AI look; if the genitals are cut off by the frame (zoomed in), place the line back from the mouth
+function setupFrom(ds,R){
+  const g=pickGen(ds);if(!g)return false;
+  const vw=vid.videoWidth,vh=vid.videoHeight,sh=Math.min(g.w,g.h),cut=atEdge(g);
+  const len=R*sh*(cut?1:1),f=nearFace(g,ds,len*1.8);
+  let L;
+  if(cut&&f){const m=mouthPt(f),gc={x:g.x+g.w/2,y:g.y+g.h/2};let dx=m.x-gc.x,dy=m.y-gc.y;const n=Math.hypot(dx,dy)||1;dx/=n;dy/=n;
+    const tx=m.x+dx*f.h*.12,ty=m.y+dy*f.h*.12;L={bx:tx-dx*len,by:ty-dy*len,tx,ty}}
+  else L=lineFrom(g,f,len,null,ds);
+  axis=toNorm(L);axisNew=true;
+  const N=b=>({x:b.x/vw,y:b.y/vh,w:b.w/vw,h:b.h/vh}),gc={x:g.x+g.w/2,y:g.y+g.h/2};
+  const fa=atShaft(f,L)?f:null;
+  boxes={m:fa?N(mouthBox(fa)):null,h:null,f:fa?N(fa):null,mx:ds.filter(q=>isFace(q)&&q!==f&&Math.hypot(mouthPt(q).x-gc.x,mouthPt(q).y-gc.y)<len*1.6&&motionIn(mouthBox(q))>.8&&atShaft(q,L)).slice(0,3).map(q=>N(mouthBox(q)))};
+  anchor={short:sh,len:Math.hypot(L.tx-L.bx,L.ty-L.by)};dets=ds;return true;
+}
+// head-only parts: give them the depth range of the oral actually seen (mouth on the shaft)
+function hoRemap(){
+  const ds=[];for(const g of segs)for(const x of g)if(x.s==='m'&&!x.ho&&x.d!=null)ds.push(x.d);
+  if(ds.length<60)return 0;ds.sort((a,b)=>a-b);const lo=cl(ds[Math.floor(ds.length*.05)],0,1),hi=cl(ds[Math.floor(ds.length*.95)],0,1);if(hi-lo<.1)return 0;
+  let T=0;for(const g of segs)for(let i=0;i<g.length;i++){const x=g[i];if(!x.ho)continue;x.d=lo+x.hn*(hi-lo);if(i)T+=x.t-g[i-1].t}
+  recompute();return T;
+}
+async function refine(auto){
+  if(analyzing||(scanning&&!auto)||!vid.duration)return;
+  const R=bestRatio(),D=vid.duration;
+  try{await loadDet()}catch(e){setStatus('The AI detector could not load in this browser.');return}
+  // 1. rescale depth where the line was too short (zoomed-in shots cut the length off)
+  let fixedT=0;
+  if(R)for(const g of segs){if(g[0].d==null)continue;
+    for(let i=0;i<g.length;i++){const x=g[i];if(x.d0==null)x.d0=x.d;
+      if(x.r&&x.r<R*.9){x.d=x.d0*x.r/R;if(i)fixedT+=x.t-g[i-1].t}else x.d=x.d0}}
+  recompute();
+  if(!R){setStatus('Not enough clear (uncut) views yet to learn the full length. Auto-scan or analyze a zoomed-out part first.');if(!auto)return}
+  // 2. re-track parts that were missed, using the setup learned later
+  const cov=segs.map(g=>[g[0].t,g[g.length-1].t]).sort((a,b)=>a[0]-b[0]),gaps=[];let p=0;
+  for(const [a,b] of cov){if(a-p>1.5)gaps.push([p,a]);p=Math.max(p,b)}
+  if(D-p>1.5)gaps.push([p,D]);
+  let redone=0,tried=0;
+  const wasScanning=scanning;scanning=true;scan=scan||{stop:false};$('stop').disabled=false;
+  for(const [a,b] of gaps.slice(0,30)){if(scan.stop||!R)break;tried++;
+    for(let t=a+.1;t<b-1&&!scan.stop;t+=1){
+      await motionAt(t);const ds=await detectAll();noteRatio(ds);
+      setStatus(`Fixing earlier parts… checking <b>${fmt(t)}</b> (gap ${tried} of ${Math.min(gaps.length,30)})`);
+      if(setupFrom(ds,R)){drawOv();await startAnalyze(b);await waitDone();redone++;break}
+      if(!ds.some(isGen)){let mb=null,mm=1.4;for(const q of ds)if(isFace(q)){const m=motionIn(q);if(m>mm){mm=m;mb=q}}
+        if(mb){forceHead=mb;await startAnalyze(b);await waitDone();redone++;break}}
+    }
+  }
+  const hoT=hoRemap();
+  if(!wasScanning){scanning=false;scan=null;$('stop').disabled=true;['analyze','play','seek','clear','mode','mark','pm','px','ph','pf','rb','af','sw','chg','scan','refine'].forEach(i=>$(i).disabled=false)}
+  recompute();
+  setStatus(`Fixed earlier parts using what the AI learned: `+(fixedT>0?`rescaled <b>${fmt(fixedT)}</b> of depth to the full length`:'depth scale already matched')+`; re-tracked <b>${redone}</b> of ${tried} missed part${tried===1?'':'s'}`+(hoT>0?`; reshaped <b>${fmt(hoT)}</b> of head-only parts to match the oral that was shown`:'')+'.'+(R?'':' (No clear full-length view found.)'));
+}
+$('refine').onclick=()=>refine(false);
+let rvfc=null,lastT=-1,mode='depth',preview=false;
+const hints={depth:'1. Tap "Mark base and tip", then tap the base and the tip. 2. Draw a Mouth box, and a Hand box if a hand is involved. 3. Analyze. The mouth is used whenever it is on the line; the hand only when the mouth is not. Position = how much of the length is covered.',
+ follow:'Drag a box around the part that moves. The box follows it; tracking stops at scene cuts so you can redraw.',
+ fixed:'Drag a box around the area of motion. The box stays put; best for a steady camera.'};
+function setMode(){mode=$('mode').value;$('mark').hidden=mode!=='depth';$('boxrow').hidden=mode!=='depth';$('airow').hidden=mode!=='depth';$('modehint').textContent=hints[mode];drawOv()}
+$('mode').onchange=setMode;setMode();
+$('mark').onclick=()=>{marking=1;setStatus('Tap the <b>base</b> on the video.')};
+function setPick(k){pick=k;$('pm').setAttribute('aria-pressed',k==='m');$('ph').setAttribute('aria-pressed',k==='h');$('pf').setAttribute('aria-pressed',k==='f');$('px').setAttribute('aria-pressed',k==='x')}
+$('pm').onclick=()=>setPick('m');$('ph').onclick=()=>setPick('h');$('pf').onclick=()=>setPick('f');$('px').onclick=()=>setPick('x');
+function syncHead(){const on=$('headfb').checked;$('pf').hidden=!on;if(!on&&pick==='f')setPick('m');drawOv()}
+$('headfb').onchange=syncHead;syncHead();
+$('curve').onchange=()=>{if(!$('curve').checked){bend=0;bendPts=[]}drawOv()};
+$('rb').onclick=()=>{boxes={m:null,h:null,f:null,mx:[]};axisNew=true;setPick('m');drawOv()};
+let stopAt=Infinity,doneCb=null,scanning=false,scan=null,idleN=0;
+function hoBegin(F){const vw=vid.videoWidth,vh=vid.videoHeight,w=Math.min(F.w,vw*.5),h=Math.min(F.h,vh*.5);
+  ho={k:mkTrk({x:cl(F.x/vw,0,1-w/vw),y:cl(F.y/vh,0,1-h/vh),w:w/vw,h:h/vh}),pts:[],hr:[],cam:{x:0,y:0},miss:0,n:0};gPrev=null}
+function hoStep(){ // follow the bobbing head; returns {d,hn} while it bobs, null otherwise
+  const g=gmc();if(g.cut){ho=null;return null}
+  const k=ho.k;ho.cam.x+=g.dx;ho.cam.y+=g.dy;k.cx+=g.dx;k.cy+=g.dy;
+  if(!trkStep(k)){if(++ho.miss>10)ho=null;return null}ho.miss=0;
+  const x=k.cx-ho.cam.x,y=k.cy-ho.cam.y;ho.pts.push([x,y]);if(ho.pts.length>90)ho.pts.shift();
+  if(ho.pts.length<15)return null;
+  let mx=0,my=0;for(const [a,b] of ho.pts){mx+=a;my+=b}mx/=ho.pts.length;my/=ho.pts.length;
+  let sxx=0,syy=0,sxy=0;for(const [a,b] of ho.pts){sxx+=(a-mx)**2;syy+=(b-my)**2;sxy+=(a-mx)*(b-my)}
+  const an=.5*Math.atan2(2*sxy,sxx-syy);let dx=Math.cos(an),dy=Math.sin(an);
+  // deeper = toward the base of the last line seen (or downward if none)
+  const dp=axis?{x:axis.bx-axis.tx,y:axis.by-axis.ty}:{x:0,y:1};if(dx*dp.x+dy*dp.y<0){dx=-dx;dy=-dy}
+  const p=x*dx+y*dy;ho.hr.push(p);if(ho.hr.length>120)ho.hr.shift();
+  let lo=1e9,hi=-1e9;for(const v of ho.hr){if(v<lo)lo=v;if(v>hi)hi=v}
+  if(hi-lo<Math.max(4,k.rh*.06))return null; // head isn't bobbing: nothing moves
+  const hn=1-(p-lo)/(hi-lo);return {hn,d:dLo+hn*(dHi-dLo)};
+}
+$('analyze').onclick=()=>startAnalyze();
+function waitDone(){return new Promise(r=>{if(!analyzing)return r();doneCb=r})}
+async function startAnalyze(until){
+  if(!vid.duration)return;stopAt=until||Infinity;
+  mode=$('mode').value;
+  if(mode==='depth'&&!axis){if(forceHead)axis={bx:.5,by:.9,tx:.5,ty:.4};else{setStatus('Mark the base and tip first.');return}}
+
+  if(preview)stopPreview();
+  if(mode==='depth'&&$('useai').checked){
+    try{await loadDet();if(!anchor||axisNew){setStatus('Checking the frame…');const ds=await detectAll();noteRatio(ds);setAnchor(ds)}}catch(e){setStatus('AI detector unavailable; tracking without it.')}
+  }
+  analyzing=true;prev=null;lastT=-1;fix=null;
+  cur={t0:vid.currentTime,samples:[],y:0,vis:0};
+  if(mode==='follow')startFollow();
+  if(mode==='depth'){startDepth();ho=null;hoStart=null;if(forceHead){state='search';trkB=null;trks={m:null,h:null};hoStart=forceHead;forceHead=null}}
+  ['analyze','play','seek','clear','mode','mark','pm','px','ph','pf','rb','af','sw','scan','chg','refine'].forEach(i=>$(i).disabled=true);$('stop').disabled=false;
+  vid.muted=true;vid.playbackRate=+$('rate').value;
+  try{await vid.play()}catch(e){finish();setStatus('Playback was blocked. Tap Play once, pause, then Analyze.');return}
+  if(vid.requestVideoFrameCallback)rvfc=vid.requestVideoFrameCallback(onFrame);else requestAnimationFrame(poll);
+}
+function onFrame(now,meta){if(!analyzing)return;step(meta.mediaTime);rvfc=vid.requestVideoFrameCallback(onFrame)}
+function poll(){if(!analyzing)return;if(vid.currentTime!==lastT)step(vid.currentTime);requestAnimationFrame(poll)}
+function step(t){
+  if(t<=lastT)return;lastT=t;
+  if(t>=stopAt){finish();return}
+  if(mode==='depth'){
+    detTick(t);
+    if(fix&&applyFix())setStatus(`AI re-centred the line at <b>${fmt(t)}</b>. Tracking…`);
+    if(state==='search'){
+      // genitals and mouth out of view: follow any bobbing head instead
+      if(!ho&&hoStart){hoBegin(hoStart);hoStart=null}
+      if(ho){const r=hoStep();
+        if(r){cur.d=r.d;src='f';liveD=oneEuro(r.d,t,'f');cur.samples.push({t,y:0,d:r.d,r:null,ho:true,hn:r.hn,s:'f'});drawOv();
+          $('pfill').style.width=(t/vid.duration*100)+'%';if((++idleN)%15===1)setStatus(`Genitals out of view at <b>${fmt(t)}</b> · following the bobbing head (estimated)`);return}
+        if(!ho&&cur.samples.length){if(cur.samples.length>=6){addSeg(cur.samples);recompute()}cur.samples=[]}
+        liveD=null;drawOv();if(ho)return;
+      }else gmc();
+      if(cutFlag){setStatus(`Scene cut at <b>${fmt(lostAt)}</b>. Looking for the genitals in the new shot… <b>${fmt(t)}</b>`);$('pfill').style.width=(t/vid.duration*100)+'%';return}
+      if(!reacquire()){
+        if(t-lostAt>20&&!gal.length){finish(lostAt);return}
+        setStatus(`Lost the target at <b>${fmt(lostAt)}</b>. Searching for the marked area… <b>${fmt(t)}</b>. If this angle is new, tap Stop, then mark it again.`);
+        $('pfill').style.width=(t/vid.duration*100)+'%';return;
+      }
+      state='track';setStatus(`Found it again at <b>${fmt(t)}</b>. Tracking…`);
+    }
+    const d=depthStep();
+    if(d==null){
+      if(cur.samples.length>=6){addSeg(cur.samples);recompute()}
+      lostOut=trkB?baseOut():false;noGenN=0;cur.samples=[];state='search';lostAt=t;trkB=null;trks={m:null,h:null};src=null;liveD=null;drawOv();return;
+    }
+    if(Number.isNaN(d)){ // tracking, but nothing touching: nothing moves, nothing is written
+      if(cur.samples.length>=6){addSeg(cur.samples);recompute()}
+      cur.samples=[];liveD=null;drawOv();$('pfill').style.width=(t/vid.duration*100)+'%';
+      if((++idleN)%15===1)setStatus(`Tracking <b>${fmt(t)}</b> · waiting for a mouth or hand to touch…`);return;
+    }
+    cur.d=d;liveD=oneEuro(d,t,src);drawOv();
+  }else if(mode==='follow'){
+    const y=followStep();
+    if(y==null){finish(t);return}
+    cur.y=y;drawOv();
+  }else{
+    const f=grab();
+    if(prev&&prev.length===f.g.length){const dy=match(prev,f.g)*f.scale;cur.y+=dy;cur.vis=cl(dy,-20,20)}
+    prev=f.g;
+  }
+  cur.samples.push(mode==='depth'?{t,y:0,d:cur.d,r:curR(),s:src}:{t,y:cur.y});
+  const D=vid.duration;$('pfill').style.width=(t/D*100)+'%';
+  if(cur.samples.length%10===0){setStatus(`Tracking… <b>${fmt(t)}</b> of ${fmt(D)} · ${cur.samples.length} frames`+(mode==='depth'?` · using <b>${src==='m'?'mouth':src==='h'?'hand':'head (estimated)'}</b> · depth ${Math.round(cl(cur.d,0,1)*100)}`:''));if(mode==='fixed')drawOv()}
+}
+vid.onended=()=>{if(analyzing)finish(mode==='depth'&&state==='search'?lostAt:undefined)};
+$('stop').onclick=()=>{if(scan)scan.stop=true;finish(mode==='depth'&&state==='search'?lostAt:undefined)};
+function finish(lostAt){
+  state='track';
+  if(!analyzing)return;setTimeout(finishDone,0);analyzing=false;vid.pause();vid.playbackRate=1;vid.muted=false;
+  if(rvfc&&vid.cancelVideoFrameCallback)vid.cancelVideoFrameCallback(rvfc);
+  ['analyze','play','seek','mode','mark','pm','px','ph','pf','rb','af','sw','scan','chg','refine'].forEach(i=>$(i).disabled=scanning);$('stop').disabled=true;
+  if(mode==='depth'&&trkB){const b=baseNow();axis={bx:b.x,by:b.y,tx:b.x+axis.tx-axis.bx,ty:b.y+axis.ty-axis.by};for(const k of ['m','h','f'])if(trks[k])boxes[k]=boxOf(trks[k]);boxes.mx=(trks.mx||[]).map(boxOf)}
+  trkB=null;trks={m:null,h:null};src=null;
+  const s=cur.samples;cur=null;
+  if(lostAt!=null)vid.currentTime=lostAt;
+  drawOv();
+  const lost=lostAt!=null?` Lost the target at <b>${fmt(lostAt)}</b> (scene cut or the target left the box). Draw a new box and tap Analyze to continue.`:'';
+  if(s.length<6){setStatus((lost||(mode==='depth'?'Done. Nothing more was in contact.':'Too few frames were tracked. Try a longer section.')));recompute();return}
+  addSeg(s);recompute();
+  setStatus(`Tracked <b>${fmt(s[0].t)}–${fmt(s[s.length-1].t)}</b>.`+(lost||' Adjust the settings, or move the box and analyze another part.'));
+}
+function finishDone(){if(doneCb){const c=doneCb;doneCb=null;c()}}
+function addSeg(s){
+  const a=s[0].t,b=s[s.length-1].t,out=[];
+  for(const g of segs){
+    const L=g.filter(p=>p.t<a),R=g.filter(p=>p.t>b);
+    if(L.length>=15)out.push(L);if(R.length>=15)out.push(R);
+  }
+  out.push(s);out.sort((x,y)=>x[0].t-y[0].t);segs=out;
+}
+
+// ---------- signal processing ----------
+function ma(a,k){
+  if(k<1)return a.slice();const n=a.length,ps=new Float64Array(n+1),o=new Float64Array(n);
+  for(let i=0;i<n;i++)ps[i+1]=ps[i]+a[i];
+  for(let i=0;i<n;i++){const l=Math.max(0,i-k),r=Math.min(n,i+k+1);o[i]=(ps[r]-ps[l])/(r-l)}
+  return o;
+}
+function pct(a,p){const s=Float64Array.from(a).sort();return s[Math.min(s.length-1,Math.floor(p*(s.length-1)))]}
+function rdp(T,Y,eps){ // Ramer–Douglas–Peucker: fewest points that stay within eps of the curve
+  const n=Y.length;if(n<3)return n===2?[0,1]:[0];const keep=new Uint8Array(n);keep[0]=keep[n-1]=1;const st=[[0,n-1]];
+  while(st.length){const [a,b]=st.pop();let md=0,mi=-1;const ta=T[a],tb=T[b],ya=Y[a],yb=Y[b];
+    for(let i=a+1;i<b;i++){const y=ya+(yb-ya)*(T[i]-ta)/(tb-ta||1),d=Math.abs(Y[i]-y);if(d>md){md=d;mi=i}}
+    if(md>eps&&mi>0){keep[mi]=1;st.push([a,mi],[mi,b])}}
+  const o=[];for(let i=0;i<n;i++)if(keep[i])o.push(i);return o;
+}
+function zigzag(s,thr){
+  const o=[];let hi=0,lo=0,dir=0;
+  for(let i=1;i<s.length;i++){const v=s[i];
+    if(dir===0){if(v>s[hi])hi=i;if(v<s[lo])lo=i;if(s[hi]-s[lo]>=thr){if(hi>lo){o.push(lo);dir=1}else{o.push(hi);dir=-1}}}
+    else if(dir===1){if(v>s[hi])hi=i;else if(s[hi]-v>=thr){o.push(hi);dir=-1;lo=i}}
+    else{if(v<s[lo])lo=i;else if(v-s[lo]>=thr){o.push(lo);dir=1;hi=i}}
+  }
+  if(dir===1)o.push(hi);else if(dir===-1)o.push(lo);
+  return o;
+}
+function processSeg(g){
+  const t0=g[0].t,t1=g[g.length-1].t,n=Math.max(2,Math.floor((t1-t0)*HZ)+1),T=new Float64Array(n),Y=new Float64Array(n);
+  let j=0;const dep=g[0].d!=null;
+  for(let i=0;i<n;i++){const t=t0+i/HZ;T[i]=t;while(j<g.length-2&&g[j+1].t<t)j++;const a=g[j],b=g[j+1]||a,u=b.t>a.t?cl((t-a.t)/(b.t-a.t),0,1):0;
+    Y[i]=dep?cl(a.d+(b.d-a.d)*u,0,1):-(a.y+(b.y-a.y)*u)}
+  if($('invert').checked)for(let i=0;i<n;i++)Y[i]=dep?1-Y[i]:-Y[i];
+  let d=Y;
+  if(!dep){const tr=ma(Y,Math.round(P('detrend')*HZ/2));d=new Float64Array(n);for(let i=0;i<n;i++)d[i]=Y[i]-tr[i]}
+  const s=ma(d,P('smooth')),lo=dep?0:pct(s,.02),hi=dep?1:pct(s,.98),rng=Math.max(1e-6,hi-lo);
+  const L0=P('lo'),H0=P('hi'),off0=P('off');
+  if(dep&&!$('full').checked){
+    // depth scripts keep the real shape: every point where the motion bends by more than a few % (not just stroke ends)
+    const pos=i=>L0+(H0-L0)*cl(s[i],0,1),eps=Math.max(1,P('sens')*.2)*(H0-L0)/100,keep=rdp(T,s.map((_,i)=>pos(i)),eps);
+    const acts=[];let last=-1e9;
+    for(let j=0;j<keep.length;j++){const i=keep[j],at=Math.max(0,Math.round(T[i]*1000+off0));
+      const isExt=j===0||j===keep.length-1||(pos(i)-pos(keep[j-1]))*(pos(keep[j+1])-pos(i))<=0;
+      if(at-last<30&&!isExt)continue; // skip near-duplicate points (under one frame apart), never a stroke end
+      acts.push({at,pos:Math.round(pos(i))});last=at}
+    const disp=[];for(let i=0;i<n;i++)disp.push([T[i]*1000,pos(i)]);
+    return {acts,disp};
+  }
+  let ex=zigzag(s,P('sens')/100*rng);
+  // merge strokes that are too short
+  const mi=P('minInt')/1000,keep=[];
+  for(let i=0;i<ex.length;i++){
+    if(keep.length&&T[ex[i]]-T[keep[keep.length-1]]<mi&&i+1<ex.length){
+      const b=ex[i+1],k=keep[keep.length-1],isTop=s[k]>s[ex[i]];
+      if(isTop?s[b]>s[k]:s[b]<s[k])keep[keep.length-1]=b;i++;continue;
+    }
+    keep.push(ex[i]);
+  }
+  const L=P('lo'),H=P('hi'),full=$('full').checked,off=P('off'),acts=[];
+  keep.forEach((k,i)=>{
+    const nb=keep[i+1]??keep[i-1];const top=nb==null?s[k]>0:s[k]>s[nb];
+    const p=full?(top?H:L):L+(H-L)*cl((s[k]-lo)/rng,0,1);
+    acts.push({at:Math.max(0,Math.round(T[k]*1000+off)),pos:Math.round(p)});
+  });
+  const disp=[];for(let i=0;i<n;i++)disp.push([T[i]*1000,L+(H-L)*cl((s[i]-lo)/rng,0,1)]);
+  return {acts,disp};
+}
+function recompute(){
+  actions=[];shown=[];
+  for(const g of segs){const r=processSeg(g);actions.push(...r.acts);shown.push(r.disp)}
+  if(!segs.length&&loadedActs)actions=loadedActs.slice(); // a saved script opened from the gallery
+  actions.sort((a,b)=>a.at-b.at);
+  actions=actions.filter((a,i)=>i===0||a.at>actions[i-1].at);
+  const cov=segs.reduce((s,g)=>s+g[g.length-1].t-g[0].t,0);
+  $('sAct').textContent=actions.length;
+  $('sSpm').textContent=cov>0?Math.round(actions.length/2/(cov/60)):0;
+  $('sDur').textContent=fmt(cov);
+  $('dl').disabled=$('copy').disabled=!actions.length||analyzing;if(typeof syncSave==='function')syncSave();
+  $('clear').disabled=!segs.length||analyzing;
+  drawGraph();
+}
+Object.keys(S).forEach(k=>$('c_'+k).oninput=()=>{$('o_'+k).textContent=P(k)+S[k].u;if(k!=='span')recompute();else drawGraph()});
+['invert','full'].forEach(i=>$(i).onchange=recompute);
+function posAt(ms){
+  if(!actions.length||ms<actions[0].at||ms>actions[actions.length-1].at)return null;
+  let a=0,b=actions.length-1;while(b-a>1){const m=(a+b)>>1;if(actions[m].at<=ms)a=m;else b=m}
+  const A=actions[a],B=actions[b];return B.at===A.at?A.pos:A.pos+(B.pos-A.pos)*(ms-A.at)/(B.at-A.at);
+}
+
+// ---------- graph ----------
+function drawGraph(){
+  const d=devicePixelRatio||1,W=gc.clientWidth,H=gc.clientHeight;if(!W)return;
+  if(gc.width!==W*d||gc.height!==H*d){gc.width=W*d;gc.height=H*d}
+  const c=gc.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,W,H);
+  const span=P('span')*1000,now=(vid.currentTime||0)*1000,a=now-span/2,b=now+span/2;
+  const X=t=>(t-a)/span*W,Yp=p=>H-6-(p/100)*(H-12);
+  const cs=getComputedStyle(document.documentElement);
+  c.strokeStyle=cs.getPropertyValue('--line');c.lineWidth=1;
+  for(const p of [0,50,100]){c.beginPath();c.moveTo(0,Yp(p));c.lineTo(W,Yp(p));c.stroke()}
+  c.strokeStyle='rgba(140,150,160,.7)';c.lineWidth=1.25;
+  for(const s of shown){c.beginPath();let on=false;for(const [t,p] of s){if(t<a-50||t>b+50){on=false;continue}on?c.lineTo(X(t),Yp(p)):c.moveTo(X(t),Yp(p));on=true}c.stroke()}
+  c.strokeStyle='#e3120b';c.fillStyle='#e3120b';c.lineWidth=2;c.beginPath();let st=false;
+  for(const q of actions){if(q.at<a-2000||q.at>b+2000)continue;st?c.lineTo(X(q.at),Yp(q.pos)):c.moveTo(X(q.at),Yp(q.pos));st=true}
+  c.stroke();
+  for(const q of actions){if(q.at<a||q.at>b)continue;c.beginPath();c.arc(X(q.at),Yp(q.pos),2.5,0,7);c.fill()}
+  c.strokeStyle=cs.getPropertyValue('--slate');c.lineWidth=1.5;c.beginPath();c.moveTo(W/2,0);c.lineTo(W/2,H);c.stroke();
+  if(!actions.length&&!shown.length){c.fillStyle=cs.getPropertyValue('--mute');c.font='13px Inter,sans-serif';c.fillText('The motion graph appears here after analysis.',10,20)}
+}
+
+// ---------- export ----------
+const json=()=>JSON.stringify({version:'1.0',inverted:false,range:100,metadata:{creator:'Funscript generator',title:fname},actions});
+// ---------- gallery (kept in this browser on this device) ----------
+let gdb=null;
+function gOpen(){return gdb?Promise.resolve(gdb):new Promise((ok,no)=>{try{const r=indexedDB.open('fs-gallery',1);r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id'});r.onsuccess=()=>{gdb=r.result;ok(gdb)};r.onerror=()=>no(r.error)}catch(e){no(e)}})}
+function gTx(mode,fn){return gOpen().then(db=>new Promise((ok,no)=>{const t=db.transaction('items',mode),st=t.objectStore('items');const r=fn(st);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)}))}
+const gAll=()=>gTx('readonly',st=>st.getAll()),gPut=it=>gTx('readwrite',st=>st.put(it)),gDel=id=>gTx('readwrite',st=>st.delete(id)),gGet=id=>gTx('readonly',st=>st.get(id));
+function thumb(){try{const c=document.createElement('canvas'),w=320,h=Math.round(320*vid.videoHeight/vid.videoWidth)||180;c.width=w;c.height=h;c.getContext('2d').drawImage(vid,0,0,w,h);return c.toDataURL('image/jpeg',.7)}catch(e){return ''}}
+function syncSave(){$('gsave').disabled=!curFile||!actions.length||analyzing||scanning}
+$('gsave').onclick=async()=>{
+  if(!curFile||!actions.length)return;
+  const title=($('gtitle').value.trim()||fname).slice(0,80);
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+    const id=curItem||('v'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
+    await gPut({id,title,created:Date.now(),dur:vid.duration||0,type:curFile.type||'video/mp4',video:curFile,script:json(),n:actions.length,thumb:thumb()});
+    curItem=id;msg('Saved “'+title+'” to the gallery.');renderCards();
+  }catch(e){msg('Could not save: this browser blocked storage or is out of space.')}
+};
+async function renderCards(){
+  const box=$('cards');let items=[];
+  try{items=(await gAll()).sort((a,b)=>b.created-a.created)}catch(e){box.innerHTML='<p class="empty">The gallery needs browser storage, which isn\'t available here.</p>';return}
+  if(!items.length){box.innerHTML='<p class="empty">Nothing saved yet. Make a script, give it a title, then tap Save to gallery.</p>'}
+  else box.innerHTML=items.map(it=>`<div class="card${it.id===curPlay?' now':''}" data-id="${esc(it.id)}" role="button" tabindex="0">${it.thumb?`<img alt="" src="${esc(it.thumb)}">`:'<div class="ph"></div>'}<div class="meta"><span class="t">${esc(it.title)}</span><span class="s">${fmt(it.dur)} · ${it.n} actions</span></div><div class="acts"><button data-act="dl">Script</button><button data-act="del">Delete</button></div></div>`).join('');
+  try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();$('gstore').textContent=`${items.length} saved · ${(e.usage/1048576).toFixed(0)} MB used on this device`}}catch(e){}
+}
+$('cards').onclick=async e=>{
+  const card=e.target.closest('.card');if(!card)return;const id=card.dataset.id,act=e.target.dataset.act;
+  if(act==='del'){if(card.dataset.confirm!=='1'){card.dataset.confirm='1';e.target.textContent='Tap again';return}await gDel(id);if(curItem===id)curItem=null;renderCards();return}
+  const it=await gGet(id);if(!it)return;
+  if(act==='dl'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([it.script],{type:'application/json'}));a.download=it.title+'.funscript';
+    if(dlr){try{await dlr.save({filename:it.title+'.funscript',data:it.script})}catch(err){}}else{document.body.append(a);a.click();a.remove()}return}
+  openItem(it);
+};
+$('cards').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('card')){e.preventDefault();e.target.click()}};
+let curPlay=null,gurl=null;
+const actsOf=it=>{try{return (JSON.parse(it.script).actions||[]).filter(a=>isFinite(a.at)&&isFinite(a.pos)).map(a=>({at:+a.at,pos:+a.pos})).sort((a,b)=>a.at-b.at)}catch(e){return []}};
+function openItem(it){
+  hStop();curPlay=it.id;gActs=actsOf(it);hFor=null;
+  if(gurl)URL.revokeObjectURL(gurl);gurl=URL.createObjectURL(it.video);gvid.src=gurl;
+  $('gnow').textContent=it.title;$('gplay').hidden=false;renderCards();
+  $('gplay').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function openInEditor(it){
+  const acts=actsOf(it);
+  const f=new File([it.video],it.title+'.mp4',{type:it.type||'video/mp4'});
+  load(f,true);loadedActs=acts;curItem=it.id;fname=it.title;$('gtitle').value=it.title;recompute();renderCards();
+  document.querySelector('.stage').scrollIntoView({behavior:'smooth',block:'start'});
+  setStatus(`Opened <b>${esc(it.title)}</b> from the gallery with its script.`);
+}
+// import a video and a .funscript from files (e.g. made elsewhere)
+$('gimpb').onclick=()=>{$('gimp').value='';$('gimp').click()};
+$('gimp').onchange=async e=>{
+  const fs=[...e.target.files],v=fs.find(f=>f.type.startsWith('video/')),sf=fs.find(f=>/\.funscript$|json$/i.test(f.name)||f.type==='application/json');
+  if(!v||!sf){msg('Pick a video and its .funscript together.');return}
+  try{const txt=await sf.text();const n=(JSON.parse(txt).actions||[]).length;const title=v.name.replace(/\.[^.]+$/,'');
+    const tmp=document.createElement('video');tmp.muted=true;tmp.src=URL.createObjectURL(v);
+    const dur=await new Promise(r=>{tmp.onloadedmetadata=()=>r(tmp.duration||0);tmp.onerror=()=>r(0)});
+    let th='';try{await new Promise(r=>{tmp.currentTime=Math.min(1,dur/2);tmp.onseeked=r;setTimeout(r,1500)});const c=document.createElement('canvas');c.width=320;c.height=Math.round(320*tmp.videoHeight/tmp.videoWidth)||180;c.getContext('2d').drawImage(tmp,0,0,c.width,c.height);th=c.toDataURL('image/jpeg',.7)}catch(err){}
+    await gPut({id:'v'+Date.now().toString(36),title,created:Date.now(),dur,type:v.type,video:v,script:txt,n,thumb:th});msg('Imported “'+title+'”.');renderCards();
+  }catch(err){msg('That script file could not be read.')}
+};
+// ---------- tabs ----------
+function route(){
+  const g=location.hash==='#gallery';$('gallery').hidden=!g;document.querySelector('main').hidden=g;
+  $('tabE').toggleAttribute('aria-current',!g);$('tabG').toggleAttribute('aria-current',g);
+  if(g){$('tabG').setAttribute('aria-current','page');vid.pause();renderCards()}else{$('tabE').setAttribute('aria-current','page');gvid.pause();fit()}
+}
+const gvid=$('gvid');let gActs=[];
+addEventListener('hashchange',route);
+// gallery player: the level bar follows the saved script
+function posIn(acts,ms){if(!acts.length||ms<acts[0].at||ms>acts[acts.length-1].at)return null;let a=0,b=acts.length-1;while(b-a>1){const m=(a+b)>>1;if(acts[m].at<=ms)a=m;else b=m}const A=acts[a],B=acts[b];return B.at===A.at?A.pos:A.pos+(B.pos-A.pos)*(ms-A.at)/(B.at-A.at)}
+(function gtick(){if(!$('gallery').hidden&&!$('gplay').hidden){const p=posIn(gActs,gvid.currentTime*1000);$('gfill').style.height=(p==null?0:p)+'%'}requestAnimationFrame(gtick)})();
+$('gedit').onclick=async()=>{const it=await gGet(curPlay);if(!it)return;location.hash='#editor';openInEditor(it)};
+// ---------- the Handy (online API v2, script sync like FapTap) ----------
+const HB='https://www.handyfeeling.com/api/handy/v2',HUP='https://www.handyfeeling.com/api/hosting/v2/upload';
+let hk='',hOff=0,hReady=false,hFor=null,hBusy=false,hPlaying=false;
+try{hk=localStorage.getItem('fs-handy-key')||''}catch(e){}
+$('hkey').value=hk;
+function hState(t,cls){$('hstat').innerHTML=`<span class="dot ${cls||''}"></span>`+t}
+async function hreq(path,opt){const r=await fetch(HB+path,{method:'GET',...opt,headers:{'X-Connection-Key':hk,'Accept':'application/json',...(opt&&opt.body?{'Content-Type':'application/json'}:{})}});if(!r.ok)throw new Error('Handy server answered '+r.status);return r.json()}
+const inClaude=()=>{try{return window.self!==window.top}catch(e){return true}};
+async function hConnect(){
+  hk=$('hkey').value.trim();if(!hk){hState('Enter your connection key first.','err');return}
+  try{localStorage.setItem('fs-handy-key',hk)}catch(e){}
+  hState('Connecting…');hReady=false;hFor=null;
+  try{
+    const c=await hreq('/connected');
+    if(!c.connected){hState('The Handy is not online. Check it is on Wi-Fi and the key is right.','err');return}
+    let best=null;for(let i=0;i<6;i++){const t0=Date.now(),j=await hreq('/servertime'),t1=Date.now(),rtt=t1-t0,off=j.serverTime+rtt/2-t1;if(!best||rtt<best.rtt)best={rtt,off}}
+    hOff=best.off;hReady=true;
+    hState(`<b>Connected.</b> Open a video from the gallery and press Play; the Handy follows the script.`,'on');
+    if(!hv.paused)hPlay();
+  }catch(e){
+    hState(inClaude()?'Can\'t reach the Handy from here: Claude\'s page viewer blocks connections to outside websites. Open this app in a normal browser to use the Handy (the gallery and scripts work here either way).':'Couldn\'t reach the Handy servers ('+esc(e.message)+'). Check your internet connection and key.','err');
+  }
+}
+$('hconn').onclick=hConnect;
+function hInvalidate(){hFor=null}
+let hv=vid;const hActs=()=>hv===gvid?gActs:actions;
+async function hPrepare(){
+  const A=hActs(),key=(hv===gvid?'g:'+curPlay:'e:'+fname)+':'+A.length+':'+(A.length?A[A.length-1].at:0);if(hFor===key)return;
+  await hreq('/mode',{method:'PUT',body:JSON.stringify({mode:1})});
+  const fd=new FormData();fd.append('file',new Blob([JSON.stringify({version:'1.0',inverted:false,range:100,actions:A})],{type:'application/json'}),'script.funscript');
+  const u=await fetch(HUP,{method:'POST',body:fd});if(!u.ok)throw new Error('script upload failed ('+u.status+')');const uj=await u.json();
+  await hreq('/hssp/setup',{method:'PUT',body:JSON.stringify({url:uj.url})});hFor=key;
+}
+async function hPlay(){
+  if(!hReady||!hActs().length||(hv===vid&&(analyzing||scanning))||hBusy)return;hBusy=true;
+  try{await hPrepare();await hreq('/hssp/play',{method:'PUT',body:JSON.stringify({estimatedServerTime:Math.round(Date.now()+hOff),startTime:Math.round(hv.currentTime*1000)})});hPlaying=true;
+    hState('<b>Synced</b> · the Handy is following the script.','on')}
+  catch(e){hState('Sync failed: '+esc(e.message)+'. Tap Connect to retry.','err');hReady=false}
+  finally{hBusy=false}
+}
+async function hStop(){if(!hReady||!hPlaying)return;hPlaying=false;try{await hreq('/hssp/stop',{method:'PUT'});hState('<b>Connected</b> · paused. Press Play to continue in sync.','on')}catch(e){}}
+for(const V of [vid,gvid]){
+  V.addEventListener('play',()=>{if(hv!==V){hStop();hFor=null;hv=V}if(V===gvid||(!analyzing&&!scanning))hPlay()});
+  V.addEventListener('pause',()=>{if(hv===V)hStop()});
+  V.addEventListener('seeked',()=>{if(hv===V&&hPlaying&&!V.paused)hPlay()});
+  V.addEventListener('waiting',()=>{if(hv===V&&hPlaying)hStop()});
+  V.addEventListener('playing',()=>{if(hv===V&&hReady&&!hPlaying&&(V===gvid||(!analyzing&&!scanning)))hPlay()});
+}
+route();renderCards();
+let dlr=null;
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(json());msg('Copied. Paste it into a text file named '+fname+'.funscript')}catch(e){msg('Copy was blocked by the browser.')}};
+$('dl').onclick=async()=>{
+  if(!dlr){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json()],{type:'application/json'}));a.download=fname+'.funscript';document.body.append(a);a.click();a.remove();msg('Saved '+fname+'.funscript')}catch(e){msg('Download isn\'t available here. Use Copy JSON instead.')}return}
+  try{await dlr.save({filename:fname+'.funscript',data:json()});msg('Saved '+fname+'.funscript')}catch(e){msg('Download was cancelled or blocked. Copy JSON works too.')}
+};
+$('clear').onclick=()=>{segs=[];recompute();setStatus('Cleared. Draw a box and analyze again.');$('pfill').style.width=0};
+if(window.claude&&claude.use)claude.use('downloads').then(x=>{dlr=x}).catch(()=>{});
+
+// ---------- helpers ----------
+function cl(v,a,b){return v<a?a:v>b?b:v}
+function fmt(s){s=Math.max(0,s||0);const m=Math.floor(s/60),x=Math.floor(s%60);return m+':'+String(x).padStart(2,'0')}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function setStatus(h){$('status').innerHTML=h}
+function msg(t){$('msg').textContent=t}
+}
+</script>
+</body>
+</html>
