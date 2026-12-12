@@ -252,7 +252,7 @@ function load(f,keepScript){
   if(analyzing)finish();if(preview)stopPreview();vid.pause();curFile=f;if(!keepScript){loadedActs=null;curItem=null;renderCards()}hInvalidate();
   fname=f.name.replace(/\.[^.]+$/,'')||'video';
   if(vurl)URL.revokeObjectURL(vurl);vurl=URL.createObjectURL(f);vid.src=vurl;
-  segs=[];gal=[];ratios=[];bend=0;bendPts=[];userFlip=false;axis=null;curE=null;anchor=null;dets=[];fix=null;faceFix=null;liveD=null;marking=0;
+  segs=[];gal=[];ratios=[];bend=0;bendPts=[];userFlip=false;genMem=null;axis=null;curE=null;anchor=null;dets=[];fix=null;faceFix=null;liveD=null;marking=0;
   trkB=null;trks={m:null,h:null,f:null};src=null;state='track';boxes={m:null,h:null,f:null,mx:[]};resetCal();
   $('pfill').style.width=0;setMeter(0);recompute();
 }
@@ -570,7 +570,7 @@ function learnBend(k,a){ // fit the bend to the path the mouth/hand traces while
 }
 const onLine=a=>a.f>-.25&&a.f<1.6&&a.off<.4;
 function shaftW(){const L=Math.hypot((axis.tx-axis.bx)*vid.videoWidth,(axis.ty-axis.by)*vid.videoHeight)||1;return {w:anchor?anchor.short*curS*.85:L*.2,L}}
-function touching(k,a){const {w,L}=shaftW();return a.f>-.05&&a.f<(k===trks.m?1.6:1.12)&&a.off*L<w/2+Math.min(k.rw,k.rh)*(k.auto?.15:.35)}
+function touching(k,a){const {w,L}=shaftW();return a.f>(k===trks.m?-.15:-.05)&&a.f<(k===trks.m?1.6:1.12)&&a.off*L<w/2+Math.min(k.rw,k.rh)*(k.auto?.15:.35)}
 function findNear(T,s,bpx,bpy,tpx,tpy,min=.5,avoid=[]){
   if(!T)return null;
   const vw=vid.videoWidth,vh=vid.videoHeight,m=Math.max(T.trw,T.trh)*s;
@@ -894,16 +894,16 @@ function loadDet(){
   return detP;
 }
 const iou=(a,b)=>{const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)),i=x*y;return i/(a.w*a.h+b.w*b.h-i||1)};
-async function detect(r){
+async function detect(r,mirror){
   const vw=vid.videoWidth,vh=vid.videoHeight;r=r||{x:0,y:0,w:vw,h:vh};const k=DS/Math.max(r.w,r.h);
-  dcx.fillStyle='#000';dcx.fillRect(0,0,DS,DS);dcx.drawImage(vid,r.x,r.y,r.w,r.h,0,0,r.w*k,r.h*k);
+  dcx.fillStyle='#000';dcx.fillRect(0,0,DS,DS);if(mirror){dcx.save();dcx.translate(r.w*k,0);dcx.scale(-1,1)}dcx.drawImage(vid,r.x,r.y,r.w,r.h,0,0,r.w*k,r.h*k);if(mirror)dcx.restore();
   const px=dcx.getImageData(0,0,DS,DS).data,N=DS*DS,inp=new Float32Array(3*N);
   for(let i=0;i<N;i++){inp[i]=px[i*4]/255;inp[N+i]=px[i*4+1]/255;inp[2*N+i]=px[i*4+2]/255}
   const out=await det.run({images:new ort.Tensor('float32',inp,[1,3,DS,DS])});
   const t=out[Object.keys(out)[0]],o=t.data,n=t.dims[2],c=[];
   for(let j=0;j<n;j++){let b=0,s=0;for(let q=0;q<18;q++){const v=o[(4+q)*n+j];if(v>s){s=v;b=q}}
-    if(s<(GEN.includes(b)?.22:.3)||!(GEN.includes(b)||FACE.includes(b)||BODY.includes(b)))continue;
-    const w=o[2*n+j]/k,h=o[3*n+j]/k;c.push({cls:b,s,x:r.x+o[j]/k-w/2,y:r.y+o[n+j]/k-h/2,w,h})}
+    if(s<(GEN.includes(b)?.1:.3)||!(GEN.includes(b)||FACE.includes(b)||BODY.includes(b)))continue; // weak genitals are kept here; pickGen decides
+    const w=o[2*n+j]/k,h=o[3*n+j]/k,cx=mirror?r.w-o[j]/k:o[j]/k;c.push({cls:b,s,x:r.x+cx-w/2,y:r.y+o[n+j]/k-h/2,w,h})}
   c.sort((a,b)=>b.s-a.s);const keep=[];
   for(const d of c)if(!keep.some(e=>e.cls===d.cls&&iou(e,d)>.45))keep.push(d);
   return keep;
@@ -911,20 +911,61 @@ async function detect(r){
 const isGen=d=>GEN.includes(d.cls),isFace=d=>FACE.includes(d.cls);
 // look twice: the whole frame, then zoomed in where the genitals were last seen (or the middle of the frame),
 // so small genitals get several times more pixels; results are merged
-async function detectAll(){
+const mergeDet=(out,more)=>{for(const d of more){const same=out.findIndex(e=>e.cls===d.cls&&iou(e,d)>.4);
+  if(same<0)out.push(d);else out[same]={...(d.s>out[same].s?d:out[same]),s:Math.min(.99,Math.max(d.s,out[same].s)+.1*Math.min(d.s,out[same].s))}}return out}; // seen twice = more sure
+async function detectAll(strong){
   const vw=vid.videoWidth,vh=vid.videoHeight,full=await detect();
   let r=null;
   if(axis){const bx=axis.bx*vw,by=axis.by*vh,tx=axis.tx*vw,ty=axis.ty*vh,L=Math.hypot(tx-bx,ty-by),cx=(bx+tx)/2,cy=(by+ty)/2,sz=Math.max(L*2.2,Math.min(vw,vh)*.35);
     r={x:cx-sz/2,y:cy-sz/2,w:sz,h:sz}}
   else if(!full.some(isGen)){const sz=Math.min(vw,vh)*.7;r={x:(vw-sz)/2,y:(vh-sz)/2,w:sz,h:sz}}
-  if(!r)return full;
-  r.x=cl(r.x,0,vw-1);r.y=cl(r.y,0,vh-1);r.w=Math.min(r.w,vw-r.x);r.h=Math.min(r.h,vh-r.y);
-  if(r.w*r.h>vw*vh*.6)return full; // zooming in wouldn't add detail
-  const zoom=await detect(r),out=full.slice();
-  for(const d of zoom){const same=out.findIndex(e=>e.cls===d.cls&&iou(e,d)>.4);if(same<0)out.push(d);else if(d.s>out[same].s)out[same]=d}
+  let out=full.slice();
+  if(r){r.x=cl(r.x,0,vw-1);r.y=cl(r.y,0,vh-1);r.w=Math.min(r.w,vw-r.x);r.h=Math.min(r.h,vh-r.y);
+    if(r.w*r.h<=vw*vh*.6){out=mergeDet(out,await detect(r));if(strong)out=mergeDet(out,await detect(r,true))}} // zoomed in (and mirrored when it matters)
+  if(strong||!out.some(d=>isGen(d)&&d.s>=.3))out=mergeDet(out,await detect(null,true)); // a mirrored second look cross-checks weak or missing finds
   return out.sort((a,b)=>b.s-a.s);
 }
 const mouthPt=f=>({x:f.x+f.w/2,y:f.y+f.h*.72});
+// ---------- genital memory: what they look like in a clear view, used to find them when mostly hidden ----------
+let genMem=null,memNext=0;
+// pick the clearest view seen so far: confident, uncut, big
+function memorize(g,L){
+  if(!g||!L||g.s<.45||atEdge(g))return;
+  const q=g.s*Math.sqrt(g.w*g.h);if(genMem&&q<=genMem.q*1.05)return;
+  const vw=vid.videoWidth,vh=vid.videoHeight,len=Math.hypot(L.tx-L.bx,L.ty-L.by),sh=Math.min(g.w,g.h);if(len<10)return;
+  const grab=(cx,cy,w,h)=>{const x=cl(cx-w/2,0,vw-w),y=cl(cy-h/2,0,vh-h),mx=Math.max(w,h),tw=Math.max(12,Math.round(32*w/mx)),th=Math.max(12,Math.round(32*h/mx));
+    return {...tmpl(x,y,w,h,tw,th),tw,th,w,h,ox:L.bx-(x+w/2),oy:L.by-(y+h/2)}};
+  // the base where it meets the body, and the body just past the base: these stay visible when the shaft is hidden (deepthroat)
+  const ux=(L.tx-L.bx)/len,uy=(L.ty-L.by)/len,rs=Math.min(vw*.5,vh*.5,Math.max(sh*2,len*.5));
+  genMem={q,root:grab(L.bx,L.by,rs,rs),body:grab(L.bx-ux*rs*.45,L.by-uy*rs*.45,rs,rs),ang:Math.atan2(L.ty-L.by,L.tx-L.bx),len,sh,flip:userFlip};
+}
+// search the frame for the remembered look, near faces first (during a deepthroat the face is right at the base)
+function memFind(ds){
+  if(!genMem)return null;const vw=vid.videoWidth,vh=vid.videoHeight,faces=ds?ds.filter(isFace):[];
+  const areas=faces.length?faces.map(f=>{const s=Math.max(f.w,f.h)*3.2,m=mouthPt(f);return {x:m.x-s/2,y:m.y-s/2,w:s,h:s,near:true}}):[{x:0,y:0,w:vw,h:vh,near:false}];
+  let best=null;
+  for(const A of areas){const x0=cl(A.x,0,vw-8),y0=cl(A.y,0,vh-8),x1=cl(A.x+A.w,8,vw),y1=cl(A.y+A.h,8,vh);if(x1-x0<16||y1-y0<16)continue;
+    for(const s of [.6,.75,.9,1,1.15,1.35,1.6]){const hit={};
+      for(const which of ['root','body']){const T=genMem[which],f=T.tw/(T.w*s),W=Math.round((x1-x0)*f),H=Math.round((y1-y0)*f);
+        if(W<T.tw+2||H<T.th+2||W*H>60000)continue;
+        const r=ncc(crop(x0,y0,x1-x0,y1-y0,W,H),W,H,T.t,T.tw,T.th,T.tn,1);hit[which]={c:r.c,bx:x0+(r.u+T.tw/2)/f+T.ox*s,by:y0+(r.v+T.th/2)/f+T.oy*s}}
+      const R=hit.root,Bd=hit.body;if(!R&&!Bd)continue;
+      // both pictures pointing at the same base = much more certain
+      const agree=R&&Bd&&Math.hypot(R.bx-Bd.bx,R.by-Bd.by)<genMem.sh*s*.8;
+      const top=!R?Bd:!Bd?R:R.c>=Bd.c?R:Bd,c=(agree?(R.c+Bd.c)/2+.15:top.c)+(A.near?.03:0);
+      if(!best||c>best.c)best={c,s,bx:agree?(R.bx+Bd.bx)/2:top.bx,by:agree?(R.by+Bd.by)/2:top.by,agree}}}
+  if(!best||best.c<(faces.length?.55:.65))return null;
+  const len=genMem.len*best.s,a=genMem.ang;
+  return {agree:best.agree,line:{bx:best.bx,by:best.by,tx:best.bx+Math.cos(a)*len,ty:best.by+Math.sin(a)*len},scl:best.s,short:genMem.sh*best.s,c:best.c};
+}
+// set up tracking from memory (for a stretch where the AI couldn't see the genitals)
+function memSetup(ds){
+  const M=memFind(ds);if(!M)return false;const vw=vid.videoWidth,vh=vid.videoHeight,L=M.line;
+  axis=toNorm(L);axisNew=true;anchor={short:M.short,len:Math.hypot(L.tx-L.bx,L.ty-L.by)};
+  const N=b=>({x:b.x/vw,y:b.y/vh,w:b.w/vw,h:b.h/vh});let f=null,bd=1e9;
+  for(const q of (ds||[]).filter(isFace)){if(banned(q)||!atShaft(q,L))continue;const m=mouthPt(q),d=Math.hypot(m.x-L.bx,m.y-L.by);if(d<bd){bd=d;f=q}}
+  boxes={m:f?N(mouthBox(f)):null,h:null,f:f?N(f):null,mx:[]};return true;
+}
 const mouthBox=f=>({x:f.x+f.w*.25,y:f.y+f.h*.55,w:f.w*.5,h:f.h*.35});
 const banned=q=>!!(fixOpts.ban&&Math.hypot(mouthPt(q).x-fixOpts.ban.x,mouthPt(q).y-fixOpts.ban.y)<Math.max(q.w,q.h)*.8); // a face the user said was wrong
 function nearFace(g,ds,maxD){ // the face whose mouth is close to the genitals and where the movement is
@@ -933,7 +974,11 @@ function nearFace(g,ds,maxD){ // the face whose mouth is close to the genitals a
     const sc=Math.min(motionIn(mouthBox(f)),4)-1.5*d/maxD;if(sc>bs){bs=sc;best=f}}
   return best;
 }
-function pickGen(ds,near){const gs=ds.filter(isGen);if(!gs.length)return null;
+function pickGen(ds,near){
+  // confident genitals anywhere, or weaker ones right where the genitals were (or are remembered) — and a boost there
+  const vw=vid.videoWidth,vh=vid.videoHeight,known=near||(axis?{x:axis.bx*vw,y:axis.by*vh}:null);
+  const nearK=d=>known&&Math.hypot(d.x+d.w/2-known.x,d.y+d.h/2-known.y)<Math.max(d.w,d.h)*1.5;
+  const gs=ds.filter(d=>isGen(d)&&(d.s>=.22||nearK(d))).map(d=>nearK(d)?{...d,s:Math.min(.99,d.s+.15)}:d);if(!gs.length)return null;
   if(!near){const sc=a=>(a.cls===14?1:0)+a.s+.35*Math.min(motionIn({x:a.x-a.w*.5,y:a.y-a.h*.5,w:a.w*2,h:a.h*2}),4);return gs.sort((a,b)=>sc(b)-sc(a))[0]} // genitals first, then where it's moving
   return gs.sort((a,b)=>Math.hypot(a.x+a.w/2-near.x,a.y+a.h/2-near.y)-Math.hypot(b.x+b.w/2-near.x,b.y+b.h/2-near.y))[0]}
 // line from a detected genital box: base at the end away from the face, tip toward it
@@ -1006,8 +1051,8 @@ $('af').onclick=async()=>{
   const g=pickGen(ds);
   if(!g){setStatus('No genitals found in this frame. Try a clearer frame, or mark the base and tip by hand.');drawOv();return}
   const vw=vid.videoWidth,f=nearFace(g,ds,Math.max(g.w,g.h)*2.5);
-  const LF=lenFor(g,f);
-  axis=toNorm(lineFrom(g,f,LF.len,null,ds));axisNew=true;
+  const LF=lenFor(g,f),Lf=lineFrom(g,f,LF.len,null,ds);memorize(g,Lf);
+  axis=toNorm(Lf);axisNew=true;
   const N=b=>({x:b.x/vw,y:b.y/vid.videoHeight,w:b.w/vw,h:b.h/vid.videoHeight});
   if(f&&atShaft(f,{bx:axis.bx*vw,by:axis.by*vid.videoHeight,tx:axis.tx*vw,ty:axis.ty*vid.videoHeight})){boxes.m=N(mouthBox(f));boxes.f=N(f)}else{boxes.m=null;boxes.f=null}
   const gc={x:g.x+g.w/2,y:g.y+g.h/2},R=Math.max(g.w,g.h)*2.5;
@@ -1041,8 +1086,12 @@ function detTick(t){
       if(Math.abs(sh)>2&&Math.abs(sh)<Math.max(g.w,g.h))centerShift={x:nx*sh,y:ny*sh}}
     if(g){const len=Math.max(anchor.len/anchor.short,bestRatio()||0)*Math.min(g.w,g.h),f=nearFace(g,ds,len*1.6);
       if(trks.m&&Math.hypot(trks.m.cx-g.x-g.w/2,trks.m.cy-g.y-g.h/2)>len*1.4)dropMouth=true; // mouth wandered off: drop it, keep the genitals
-      const Ln=lineFrom(g,f,len,{x:(axis.tx-axis.bx)*vw,y:(axis.ty-axis.by)*vh},ds);
+      const Ln=lineFrom(g,f,len,{x:(axis.tx-axis.bx)*vw,y:(axis.ty-axis.by)*vh},ds);memorize(g,Ln);
       fix={line:Ln,face:atShaft(f,Ln)?f:null,scl:Math.min(g.w,g.h)/anchor.short,force:false}}
+    // can't see them (e.g. mostly hidden in a deepthroat): look for the remembered genitals, at most once a second
+    else if(genMem&&anchor&&state==='search'&&!cutFlag&&vid.currentTime>=memNext){memNext=vid.currentTime+1;const M=memFind(ds);
+      if(M){let f=null,bd=1e9;for(const q of ds.filter(isFace)){if(banned(q)||!atShaft(q,M.line))continue;const m=mouthPt(q),d=Math.hypot(m.x-M.line.bx,m.y-M.line.by);if(d<bd){bd=d;f=q}}
+        fix={line:M.line,face:f,scl:M.short/anchor.short,force:false}}}
   }).catch(()=>{}).finally(()=>{detBusy=false});
 }
 // apply a queued correction on the next frame (keeps tracking in step)
@@ -1077,7 +1126,7 @@ async function autoScan(){
   const D=vid.duration,st=D<=120?.5:D<=600?1:2,smp=[];let hits=0;
   // 1. look through the video
   for(let t=Math.min(.2,D/2);t<D&&!scan.stop;t+=st){
-    await seekTo(t);const ds=await detectAll();noteRatio(ds);const g=pickGen(ds);if(g)hits++;
+    await seekTo(t);const ds=await detectAll(true);noteRatio(ds);const g=pickGen(ds);if(g){hits++;memorize(g,lineFrom(g,nearFace(g,ds,Math.max(g.w,g.h)*2),lenFor(g,null).len,null,ds))}
     smp.push({t,g,ds});dets=ds;drawOv();$('pfill').style.width=(t/D*100)+'%';
     setStatus(`Scanning… <b>${fmt(t)}</b> of ${fmt(D)} · genitals seen in ${hits} frames`);
   }
@@ -1156,13 +1205,14 @@ async function refine(auto){
   const cov=segs.map(g=>[g[0].t,g[g.length-1].t]).sort((a,b)=>a[0]-b[0]),gaps=[];let p=0;
   for(const [a,b] of cov){if(a-p>1.5)gaps.push([p,a]);p=Math.max(p,b)}
   if(D-p>1.5)gaps.push([p,D]);
-  let redone=0,tried=0;
+  let redone=0,tried=0,memHits=0;
   const wasScanning=scanning;scanning=true;scan=scan||{stop:false};$('stop').disabled=false;
   for(const [a,b] of gaps.slice(0,30)){if(scan.stop||!R)break;tried++;
     for(let t=a+.1;t<b-1&&!scan.stop;t+=1){
-      await motionAt(t);const ds=await detectAll();noteRatio(ds);
+      await motionAt(t);const ds=await detectAll(true);noteRatio(ds);
       setStatus(`Fixing earlier parts… checking <b>${fmt(t)}</b> (gap ${tried} of ${Math.min(gaps.length,30)})`);
       if(setupFrom(ds,R)){drawOv();await startAnalyze(b);await waitDone();redone++;break}
+      if(!pickGen(ds)&&memSetup(ds)){drawOv();await startAnalyze(b);await waitDone();redone++;memHits++;break} // genitals hidden: found from memory
       if(!ds.some(isGen)){let mb=null,mm=1.4;for(const q of ds)if(isFace(q)){const m=motionIn(q);if(m>mm){mm=m;mb=q}}
         if(mb){forceHead=mb;await startAnalyze(b);await waitDone();redone++;break}}
     }
@@ -1170,7 +1220,7 @@ async function refine(auto){
   const hoT=hoRemap();
   if(!wasScanning){scanning=false;scan=null;$('stop').disabled=true;['analyze','play','seek','clear','mode','mark','pm','px','ph','pf','rb','af','sw','chg','scan','refine'].forEach(i=>$(i).disabled=false)}
   recompute();
-  setStatus(`Fixed earlier parts using what the AI learned: `+(fixedT>0?`rescaled <b>${fmt(fixedT)}</b> of depth to the full length`:'depth scale already matched')+`; re-tracked <b>${redone}</b> of ${tried} missed part${tried===1?'':'s'}`+(hoT>0?`; reshaped <b>${fmt(hoT)}</b> of head-only parts to match the oral that was shown`:'')+'.'+(R?'':' (No clear full-length view found.)'));
+  setStatus(`Fixed earlier parts using what the AI learned: `+(fixedT>0?`rescaled <b>${fmt(fixedT)}</b> of depth to the full length`:'depth scale already matched')+`; re-tracked <b>${redone}</b> of ${tried} missed part${tried===1?'':'s'}`+(memHits?` (${memHits} found from the remembered look of the genitals)`:'')+(hoT>0?`; reshaped <b>${fmt(hoT)}</b> of head-only parts to match the oral that was shown`:'')+'.'+(R?'':' (No clear full-length view found.)'));
 }
 $('refine').onclick=()=>refine(false);
 let rvfc=null,lastT=-1,mode='depth',preview=false;
