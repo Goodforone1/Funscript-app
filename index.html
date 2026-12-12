@@ -59,6 +59,7 @@ main{max-width:1240px;margin:0 auto;padding:8px 16px 40px;display:grid;gap:16px;
 .prog{height:6px;background:var(--bg);border-radius:3px;overflow:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--slate)}
 #graph{width:100%;height:160px;display:block;background:var(--bg);border-radius:6px}
+.linkrow input{flex:1 1 200px;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 button.big{flex:1 1 200px;min-height:52px;font-size:18px}
 details{border-top:1px solid var(--line);padding-top:6px}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:15px;list-style:none}
@@ -73,6 +74,7 @@ details[open]{display:grid;gap:10px}
 <section class="stage" aria-label="Video and tracking">
   <input type="file" id="file" accept="video/*" hidden>
   <div id="drop" class="drop" role="button" tabindex="0"><div><strong>Choose a video</strong><span>or drop a file here. MP4 or WebM work best.</span></div></div>
+  <div class="row linkrow"><input id="vlink" type="url" inputmode="url" autocomplete="off" placeholder="…or paste a video link (https://…/video.mp4)"><button id="vlinkgo">Load link</button></div>
   <div id="vwrap" class="vwrap" hidden>
     <div id="vbox" class="vbox"><video id="vid" playsinline preload="auto"></video><canvas id="ov"></canvas></div>
     <div class="meter" title="Position preview"><i id="mfill"></i></div>
@@ -245,7 +247,29 @@ function load(f,keepScript){
   $('pfill').style.width=0;setMeter(0);recompute();
 }
 $('chg').onclick=()=>{if(analyzing)return;$('file').value='';$('file').click()};
-vid.onloadedmetadata=()=>{drop.hidden=true;$('vwrap').hidden=false;$('ctrls').hidden=false;fit();drawOv();setStatus(`Loaded <b>${esc(fname)}</b> (${vid.videoWidth}×${vid.videoHeight}). Tap <b>AI scan</b>.`);if(loadedActs)setStatus(`Opened <b>${esc(fname)}</b> from the gallery with its script.`)};
+// load a video from a link: it's downloaded into the app, then works like a file (AI scan, gallery, Handy)
+async function loadLink(){
+  const u=$('vlink').value.trim();
+  if(!/^https?:\/\//i.test(u)){setStatus('Paste a full link that starts with https://');return}
+  if(analyzing||scanning)return;
+  if(inClaude()){setStatus('Links can\'t be opened inside Claude\'s viewer, which blocks outside websites. Use the app at your GitHub Pages link, or choose a file.');return}
+  $('vlinkgo').disabled=true;setStatus('Downloading the video…');
+  try{
+    const r=await fetch(u);if(!r.ok)throw new Error('the site answered '+r.status);
+    const ct=(r.headers.get('Content-Type')||'').toLowerCase();
+    if(ct.includes('text/html'))throw {page:true};
+    const tot=+r.headers.get('Content-Length')||0,rd=r.body.getReader(),parts=[];let got=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+      setStatus(`Downloading the video… <b>${tot?Math.round(got/tot*100)+'%':(got/1048576).toFixed(1)+' MB'}</b>`)}
+    let name='video.mp4';try{name=decodeURIComponent(new URL(u).pathname.split('/').pop())||name}catch(e){}
+    load(new File(parts,name,{type:ct.startsWith('video/')?ct:'video/mp4'}));$('vlink').value='';
+  }catch(e){
+    setStatus(e&&e.page?'That link is a web page, not a video file. It needs a direct link to the video itself (usually ending in .mp4 or .webm). If the site doesn\'t give one, save the video to your phone and choose it as a file.'
+      :'Couldn\'t download that video'+(e&&e.message?' ('+esc(e.message)+')':'')+'. Many sites don\'t let other pages load their videos. Save it to your phone and choose it as a file instead.');
+  }finally{$('vlinkgo').disabled=false}
+}
+$('vlinkgo').onclick=loadLink;$('vlink').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();loadLink()}};
+vid.onloadedmetadata=()=>{drop.hidden=true;document.querySelector('.linkrow').querySelector('input').placeholder='Paste a video link to switch videos';$('vwrap').hidden=false;$('ctrls').hidden=false;fit();drawOv();setStatus(`Loaded <b>${esc(fname)}</b> (${vid.videoWidth}×${vid.videoHeight}). Tap <b>AI scan</b>.`);if(loadedActs)setStatus(`Opened <b>${esc(fname)}</b> from the gallery with its script.`)};
 vid.onerror=()=>setStatus('This browser cannot play that video. Try an MP4 (H.264) file.');
 function fit(){
   if(!vid.videoWidth)return;
