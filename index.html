@@ -3,19 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#d3d8d4">
 <title>Funscript generator</title>
 <meta name="claude:search" content="A browser tool that turns motion in a local video into a .funscript file. You load a video, draw a box around the moving area, and the page tracks vertical motion frame by frame, then finds strokes and exports timed positions. It shows a live motion graph, a position preview bar, and sliders for sensitivity, smoothing, range and timing offset. Similar to motion-tracking plugins for script editors.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eef0);--mute:light-dark(#5b6670,#93a3ad);--panel:light-dark(#e3ecf0,#18252c);--line:light-dark(#c9d6dc,#2a3a43);--red:#e3120b;--slate:light-dark(#2e6f8e,#6fb3d2)}
+:root{color-scheme:light dark;--page:light-dark(#d3d8d4,#171b19);--bg:light-dark(#f2f4f2,#2a302d);--ink:light-dark(#131a16,#e8eee9);--mute:light-dark(#56615a,#9aa69f);--panel:light-dark(#e2e6e3,#222826);--line:light-dark(#b2bab5,#38413c);--accent:light-dark(#1f7a4d,#4cc38a);--on-accent:light-dark(#fff,#07140d);--red:#e3120b;--slate:light-dark(#2f6f56,#7bd1a8)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.05;margin:0}
 button,select,input{font:inherit;color:inherit}
 button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;font-weight:500}
-button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 button:disabled{opacity:.45;cursor:default}
 [hidden]{display:none!important}
 button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -25,17 +26,17 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var
 </head>
 <body>
 <style>
-header{border-top:6px solid var(--red);padding:18px 16px 8px;max-width:1240px;margin:0 auto}
+header{border-top:6px solid var(--accent);padding:18px 16px 8px;max-width:1240px;margin:0 auto}
 header h1{font-size:clamp(30px,6vw,44px)}
 header p{margin:6px 0 0;color:var(--mute);max-width:70ch}
 .tabs{display:flex;gap:4px;margin-top:12px;border-bottom:1px solid var(--line)}
 .tabs a{min-height:44px;display:flex;align-items:center;padding:0 16px;color:var(--mute);text-decoration:none;font-weight:600;border-bottom:3px solid transparent;margin-bottom:-1px}
-.tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--red)}
+.tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--accent)}
 </style>
 <header>
 <h1>Funscript generator</h1>
 <p>Load a video, tap AI scan, then save it to your gallery. Everything runs on your device; the video is never uploaded.</p>
-<nav class="tabs" aria-label="Sections"><a href="#editor" id="tabE" aria-current="page">Editor</a><a href="#gallery" id="tabG">Gallery</a></nav>
+<nav class="tabs" aria-label="Sections"><a href="#editor" id="tabE" aria-current="page">Editor</a><a href="#gallery" id="tabG">Gallery</a><a href="#handy" id="tabH">Handy</a></nav>
 </header>
 
 <style>
@@ -47,7 +48,7 @@ main{max-width:1240px;margin:0 auto;padding:8px 16px 40px;display:grid;gap:16px;
 .vbox video,.vbox canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .vbox canvas{touch-action:none;cursor:crosshair}
 .meter{width:22px;flex:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;position:relative;overflow:hidden}
-.meter i{position:absolute;left:0;right:0;bottom:0;background:var(--red);height:0}
+.meter i{position:absolute;left:0;right:0;bottom:0;background:var(--accent);height:0}
 .drop{display:grid;place-items:center;text-align:center;min-height:240px;border:2px dashed var(--line);border-radius:8px;padding:20px;cursor:pointer}
 .drop strong{display:block;font-size:18px;margin-bottom:4px}
 .drop span{color:var(--mute);font-size:14px}
@@ -70,7 +71,7 @@ summary::after{content:'▸';margin-left:8px;color:var(--mute)}details[open] sum
 details[open]{display:grid;gap:10px}
 .opts{display:flex;flex-wrap:wrap;gap:4px 16px}
 .opts label{display:flex;gap:8px;align-items:center;min-height:44px;font-size:14px}
-.opts input{width:20px;height:20px;accent-color:var(--red)}
+.opts input{width:20px;height:20px;accent-color:var(--accent)}
 .hint{font-size:13px;color:var(--mute);margin:0}
 </style>
 <main>
@@ -131,14 +132,13 @@ details[open]{display:grid;gap:10px}
     <div class="prog"><i id="pfill"></i></div>
     <div class="status" id="status">Ready.</div>
     <canvas id="graph" aria-label="Motion graph"></canvas>
-    <p class="hint">Grey: tracked motion. Red: generated script.</p>
+    <p class="hint">Grey: tracked motion. Green: generated script.</p>
     <div class="fb">
       <label for="fbtext" class="fbh">Tell it what went wrong</label>
       <textarea id="fbtext" rows="2" placeholder="e.g. “base and tip are backwards”, “it followed the wrong face”, “missed the handjob from 1:20 to 1:45”, “strokes too shallow here”"></textarea>
       <p class="hint" id="fbctx">Pause on the moment it got wrong, or name the times. Without times it fixes the 15 seconds around where you are.</p>
       <div class="row"><button id="fbgo" class="pri">Fix it</button><button id="fbundo" disabled>Undo last fix</button></div>
       <p id="fbmsg" class="hint"></p>
-      <p class="hint"><span id="learnmsg"></span> <a href="#" id="learnreset">Forget what it learned</a></p>
     </div>
   </div>
 </section>
@@ -150,9 +150,9 @@ details[open]{display:grid;gap:10px}
 .ctl label{display:flex;justify-content:space-between;font-size:14px;font-weight:500}
 .ctl output{color:var(--mute);font-variant-numeric:tabular-nums}
 .ctl small{color:var(--mute);font-size:13px}
-.ctl input[type=range]{width:100%;accent-color:var(--red);min-height:32px}
+.ctl input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
 .chk{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px}
-.chk input{width:20px;height:20px;accent-color:var(--red)}
+.chk input{width:20px;height:20px;accent-color:var(--accent)}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0}
 .stats div{font-size:13px;color:var(--mute)}
 .savebox{display:grid;gap:4px}.savebox input{flex:1 1 140px;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
@@ -164,6 +164,7 @@ details[open]{display:grid;gap:10px}
   <div id="sliders"></div>
   <label class="chk"><input type="checkbox" id="invert"> Invert direction</label>
   <label class="chk"><input type="checkbox" id="full"> Full-depth strokes (every stroke uses the whole range)</label>
+  <p class="hint">Stroke min and max and the sync delay for the Handy are on the Handy tab.</p>
   <div class="stats"><div><b id="sAct">0</b>actions</div><div><b id="sSpm">0</b>strokes / min</div><div><b id="sDur">0:00</b>covered</div></div>
   <div class="row">
     <button id="dl" class="pri" disabled>Download .funscript</button>
@@ -183,12 +184,12 @@ details[open]{display:grid;gap:10px}
 #gallery{max-width:1240px;margin:0 auto;padding:8px 16px 48px;display:grid;gap:14px}
 #gallery h2{font-size:30px}
 .handy{background:var(--panel);border-radius:12px;padding:12px;display:grid;gap:8px}
-.handy input{flex:1 1 160px;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-family:ui-monospace,monospace}
+.handy input[type=text]{flex:1 1 160px;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-family:ui-monospace,monospace}
 .hstat{font-size:14px;color:var(--mute)}.hstat b{color:var(--ink)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9aa4ab;margin-right:6px;vertical-align:middle}.dot.on{background:#1f9d55}.dot.err{background:var(--red)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:14px}
 .card{background:var(--panel);border-radius:10px;overflow:hidden;display:grid;cursor:pointer;border:2px solid transparent}
-.card.now{border-color:var(--red)}
+.card.now{border-color:var(--accent)}
 .card img,.card .ph{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;display:block}
 .card .meta{padding:8px 10px;display:grid;gap:2px}
 .card .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -206,19 +207,35 @@ details[open]{display:grid;gap:10px}
     <div class="gwrap"><video id="gvid" playsinline controls preload="auto"></video><div class="meter gmeter" title="Script position"><i id="gfill"></i></div></div>
     <div class="row"><b id="gnow" class="gnow"></b><button id="gedit">Open in editor</button></div>
   </div>
-  <div class="handy">
-    <div class="row">
-      <label class="time" for="hkey">Handy connection key</label>
-    </div>
-    <div class="row"><input id="hkey" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. aBc123XyZ"><button id="hconn" class="pri">Connect</button></div>
-    <div class="hstat" id="hstat"><span class="dot" id="hdot"></span>Not connected. Find the key in the Handy app or at handyfeeling.com.</div>
-  </div>
   <div class="row">
     <input type="file" id="gimp" accept="video/*,.funscript,application/json" multiple hidden>
     <button id="gimpb">Import video + script</button>
     <span class="hstat" id="gstore"></span>
   </div>
   <div class="cards" id="cards"></div>
+</section>
+
+<style>
+#handytab{max-width:760px;margin:0 auto;padding:8px 16px 48px;display:grid;gap:14px}
+#handytab h2{font-size:30px}
+#handytab h3{font:600 20px/1.2 "Source Serif 4",Georgia,serif;margin:0}
+.handy .hint{margin:0}
+.hbtns{display:flex;flex-wrap:wrap;gap:8px}
+.hbtns input{flex:1 1 200px}
+</style>
+<section id="handytab" aria-label="Connect Handy" hidden>
+  <h2>Connect Handy</h2>
+  <div class="handy">
+    <label class="time" for="hkey">Handy connection key</label>
+    <div class="hbtns"><input id="hkey" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. aBc123XyZ"><button id="hconn" class="pri">Connect</button><button id="hdisc" disabled>Disconnect</button></div>
+    <div class="hstat" id="hstat"><span class="dot" id="hdot"></span>Not connected. Find the key in the Handy app or at handyfeeling.com.</div>
+    <p class="hint">Once connected, open a video in the Editor or the Gallery and press Play. The Handy follows the script.</p>
+  </div>
+  <div class="handy">
+    <h3>Stroke settings</h3>
+    <p class="hint">How far the Handy strokes and how its timing lines up with the video. Changes apply to the script in the Editor right away.</p>
+    <div id="hsliders"></div>
+  </div>
 </section>
 
 <script>
@@ -230,11 +247,15 @@ const S={sens:{l:'Sensitivity',min:2,max:60,v:15,u:'%',h:'How much detail is kep
  smooth:{l:'Smoothing',min:0,max:10,v:0,u:'',h:'Removes jitter before the script is made.'},
  detrend:{l:'Drift removal',min:1,max:10,v:3,u:' s',h:'Window that cancels camera drift. Shorter for fast scenes.'},
  minInt:{l:'Minimum stroke time',min:40,max:600,v:120,u:' ms',h:'Strokes shorter than this are merged.'},
- lo:{l:'Bottom position',min:0,max:50,v:0,u:'',h:''},
- hi:{l:'Top position',min:50,max:100,v:100,u:'',h:''},
- off:{l:'Timing offset',min:-500,max:500,v:0,u:' ms',h:'Shift the script earlier (−) or later (+) to fix sync.'},
+ lo:{l:'Stroke min',min:0,max:50,v:0,u:'',h:''},
+ hi:{l:'Stroke max',min:50,max:100,v:100,u:'',h:''},
+ off:{l:'Sync delay',min:-500,max:500,v:0,u:' ms',h:'Shift the script earlier (−) or later (+) to fix sync with the video.'},
  span:{l:'Graph span',min:4,max:60,v:10,u:' s',h:''}};
-$('sliders').innerHTML=Object.entries(S).map(([k,s])=>`<div class="ctl"><label for="c_${k}">${s.l}<output id="o_${k}">${s.v}${s.u}</output></label><input type="range" id="c_${k}" min="${s.min}" max="${s.max}" value="${s.v}">${s.h?`<small>${s.h}</small>`:''}</div>`).join('');
+// stroke min/max and sync delay live on the Handy tab; the rest stay in the Editor
+const HANDY_KEYS=['lo','hi','off'];
+const sliderHTML=([k,s])=>`<div class="ctl"><label for="c_${k}">${s.l}<output id="o_${k}">${s.v}${s.u}</output></label><input type="range" id="c_${k}" min="${s.min}" max="${s.max}" value="${s.v}">${s.h?`<small>${s.h}</small>`:''}</div>`;
+$('sliders').innerHTML=Object.entries(S).filter(([k])=>!HANDY_KEYS.includes(k)).map(sliderHTML).join('');
+$('hsliders').innerHTML=HANDY_KEYS.map(k=>sliderHTML([k,S[k]])).join('');
 const P=k=>+$('c_'+k).value;
 
 let ho=null,hoStart=null,forceHead=null,fixOpts={},userFlip=false,swingPend=null; // userFlip: the user said base and tip were backwards
@@ -327,7 +348,7 @@ async function retrack(a,b,opts){
   try{
     try{await loadDet()}catch(e){}
     if(det&&!fixOpts.keepAxis){await motionAt(a);const ds=await detectAll();noteRatio(ds);dets=ds;
-      if(!setupFrom(ds,bestRatio()||learnedPrior())&&fixOpts.head&&!axis)forceHead=ds.filter(isFace).sort((p,q)=>motionIn(q)-motionIn(p))[0]||null}
+      if(!setupFrom(ds,bestRatio()||LEN_PRIOR)&&fixOpts.head&&!axis)forceHead=ds.filter(isFace).sort((p,q)=>motionIn(q)-motionIn(p))[0]||null}
     else await seekTo(a);
     if(fixOpts.keepAxis)axisNew=true;
     if(!axis&&!forceHead)return false;
@@ -358,7 +379,6 @@ $('fbgo').onclick=async()=>{
         const nl=c.action==='shallow'?.03:mid-span*.35,nh=c.action==='shallow'?.97:mid+span*.35;eachIn(a,b,x=>{x.d=nl+(x.d-lo)/span*(nh-nl)})}}
     else if(c.action==='stop')cutRange(a,b);
     else if(c.action==='late'||c.action==='early'){const amt=c.ms||150,v=cl(P('off')+(c.action==='late'?-amt:amt),-500,500);$('c_off').value=v;$('o_off').textContent=v+' ms'}
-    learnFix(c.action,c.action==='late'||c.action==='early'?P('off'):null);
     recompute();
     $('fbmsg').textContent='Fixed: '+what+' ('+(c.action==='late'||c.action==='early'?'whole script':range)+'). Play it back to check, or tap Undo last fix.';$('fbtext').value='';
   }catch(e){$('fbmsg').textContent='Something went wrong while fixing: '+(e&&e.message||e)}
@@ -407,7 +427,7 @@ function drawOv(){
     const r=drag&&drag.cur||roi;
     c.fillStyle='rgba(0,0,0,.35)';c.fillRect(0,0,W,H);
     c.clearRect(r.x*W,r.y*H,r.w*W,r.h*H);
-    c.strokeStyle=analyzing?'#6fb3d2':'#e3120b';c.strokeRect(r.x*W,r.y*H,r.w*W,r.h*H);
+    c.strokeStyle=analyzing?'#6fb3d2':'#4cc38a';c.strokeRect(r.x*W,r.y*H,r.w*W,r.h*H);
   }else{
     c.font=`600 ${12*d}px Inter,sans-serif`;
     for(const key of $('headfb').checked?['m','h','f']:['m','h']){
@@ -438,7 +458,7 @@ function drawOv(){
     c.fillStyle='#6fb3d2';c.font=`600 ${12*d}px Inter,sans-serif`;
     c.beginPath();c.arc(bx,by,5*d,0,7);c.fill();c.fillText('Base',bx+8*d,by-8*d);
     if(L>2){c.beginPath();c.arc(tx,ty,5*d,0,7);c.fill();c.fillText('Tip',tx+8*d,ty-8*d)}
-    if((analyzing||preview)&&liveD!=null){const f=cl(liveD,0,1),q=PF(f),px=q.x,py=q.y;c.fillStyle='#e3120b';c.beginPath();c.arc(px,py,6*d,0,7);c.fill();setMeter(f*100)}
+    if((analyzing||preview)&&liveD!=null){const f=cl(liveD,0,1),q=PF(f),px=q.x,py=q.y;c.fillStyle='#4cc38a';c.beginPath();c.arc(px,py,6*d,0,7);c.fill();setMeter(f*100)}
   }
 }
 
@@ -581,21 +601,14 @@ function learnBend(k,a){ // fit the bend to the path the mouth/hand traces while
   bend=cl(bend+.3*(bb-bend),-.3,.3);
 }
 const onLine=a=>a.f>-.25&&a.f<1.6&&a.off<.4;
-// ---------- learning: every analysis and every fix teaches it a little; kept in this browser only ----------
-var learn=(()=>{try{const o=JSON.parse(localStorage.getItem('fs-learn'));if(o&&o.v===1)return o}catch(e){}return null})()||{v:1,runs:0,ratios:[],fixes:{},offset:null};
-function saveLearn(){try{localStorage.setItem('fs-learn',JSON.stringify(learn))}catch(e){}}
-function fixN(a){return (learn.fixes&&learn.fixes[a])||0}
-function learnedPrior(){const r=learn.ratios||[];if(r.length<2)return 2.8;const q=[...r].sort((a,b)=>a-b);return cl(q[Math.floor(q.length/2)],1.8,6)}
-function handK(){return 2.2*cl(1+.12*(fixN('notHand')-fixN('useHand')),.8,1.6)}   // more "not a hand" fixes → stricter about hands
-function lipK(){return .55*cl(1-.05*(fixN('wrongFace')-1),.75,1.1)}                 // more "wrong face" fixes → lips must be squarer on the shaft
-function genK(){return cl(.22-.015*fixN('missed'),.14,.22)}                        // more "missed" fixes → accepts fainter genitals
-function learnRun(){ // after an analysis: remember this video's shape so the next one starts closer
-  let r=null;if(lenLock&&girthM)r=lenLock.len/lenLock.girth;else{const R=bestRatio();if(R&&ratios.length>=5)r=R}
-  if(r&&r>1.5&&r<7){learn.ratios.push(+r.toFixed(2));if(learn.ratios.length>40)learn.ratios.shift()}
-  learn.runs++;saveLearn();showLearn()}
-function learnFix(action,off){learn.fixes[action]=fixN(action)+1;if(off!=null)learn.offset=learn.offset==null?off:Math.round(learn.offset*.6+off*.4);saveLearn();showLearn()}
-function showLearn(){const el=document.getElementById('learnmsg');if(!el)return;const n=learn.runs,f=Object.values(learn.fixes).reduce((a,b)=>a+b,0);
-  el.textContent=n||f?`Learned so far (on this device): ${n} analysis${n===1?'':'es'}, ${f} fix${f===1?'':'es'}`+(learn.ratios.length>=2?`, typical length ≈ ${learnedPrior().toFixed(1)}× width`:'')+(learn.offset?`, sync ${learn.offset>0?'+':''}${learn.offset} ms`:'')+'.':'It learns from each analysis and each fix you make.'}
+// ---------- fixed tracking thresholds ----------
+// Nothing carries over between videos or fixes any more: the old cross-video learning made tracking worse
+// from the second detection on, so every video starts from the same defaults.
+try{localStorage.removeItem('fs-learn')}catch(e){} // drop anything the old learning saved on this device
+const LEN_PRIOR=2.8;                // typical length ÷ width when the whole length isn't visible
+function handK(){return 2.2}        // how strict to be about hands
+function lipK(){return .5775}       // how square the lips must sit on the shaft
+function genK(){return .22}         // faintest genitals the detector accepts
 function shaftW(){const L=Math.hypot((axis.tx-axis.bx)*vid.videoWidth,(axis.ty-axis.by)*vid.videoHeight)||1;let w=girthM||(anchor?anchor.short*curS*.85:L*.25);
   w=Math.min(Math.max(w,L*.18,anchor&&anchor.short?anchor.short*curS*.6:0),L*.55);return {w,L}} // never a thin sliver: at least ~1/5.5 of the length and 60% of the AI's genital width
 function touching(k,a){const {w,L}=shaftW();return a.f>-.08&&a.f<1.03&&a.off*L<w*(a.lip?lipK():k.auto?.5:.68)} // the lip line's middle must be on the shaft // centre inside the rectangle (plus a sliver for the lips)
@@ -1247,7 +1260,7 @@ function lenFor(g,face){ // full length from the width, even when part is hidden
   const sh=Math.min(g.w,g.h),vis=Math.max(g.w,g.h)/sh,R=bestRatio();
   if(R)return {len:R*sh,how:`learned from ${ratios.length} clear view${ratios.length===1?'':'s'}`};
   const covered=atEdge(g)||(face&&(m=>m.x>g.x-g.w*.3&&m.x<g.x+g.w*1.3&&m.y>g.y-g.h*.3&&m.y<g.y+g.h*1.3)(mouthPt(face)));
-  const PRIOR=learnedPrior();return covered&&vis<PRIOR?{len:PRIOR*sh,how:learn.ratios.length>=2?'estimated from past videos, part is hidden':'estimated, part is hidden'}:{len:vis*sh,how:'from this view'};
+  return covered&&vis<LEN_PRIOR?{len:LEN_PRIOR*sh,how:'estimated, part is hidden'}:{len:vis*sh,how:'from this view'};
 }
 function setAnchor(ds){ // remember girth and length so the line can be rebuilt at any zoom
   const vw=vid.videoWidth,vh=vid.videoHeight,b={x:axis.bx*vw,y:axis.by*vh},g=pickGen(ds,b);
@@ -1387,7 +1400,7 @@ async function autoScan(){
     await startAnalyze(end);await waitDone();
     done++;covered+=end-start.t;
   }
-  if(!scan.stop&&scenes.length){await refine(true);learnRun()}
+  if(!scan.stop&&scenes.length){await refine(true)}
   scanning=false;const stopped=scan.stop;scan=null;$('scan').textContent='AI scan';$('stop').disabled=true;
   ['analyze','play','seek','clear','mode','mark','pm','px','ph','pf','rb','af','sw','chg','scan','refine'].forEach(i=>$(i).disabled=false);
   recompute();drawOv();
@@ -1565,7 +1578,7 @@ function finish(lostAt){
   drawOv();
   const lost=lostAt!=null?` Lost the target at <b>${fmt(lostAt)}</b> (scene cut or the target left the box). Draw a new box and tap Analyze to continue.`:'';
   if(s.length<6){setStatus((lost||(mode==='depth'?'Done. Nothing more was in contact.':'Too few frames were tracked. Try a longer section.')));recompute();return}
-  addSeg(s);recompute();if(mode==='depth'&&!scanning)learnRun();
+  addSeg(s);recompute();
   setStatus(`Tracked <b>${fmt(s[0].t)}–${fmt(s[s.length-1].t)}</b>.`+(lost||' Adjust the settings, or move the box and analyze another part.'));
 }
 function finishDone(){if(doneCb){const c=doneCb;doneCb=null;c()}}
@@ -1677,7 +1690,7 @@ function drawGraph(){
   for(const p of [0,50,100]){c.beginPath();c.moveTo(0,Yp(p));c.lineTo(W,Yp(p));c.stroke()}
   c.strokeStyle='rgba(140,150,160,.7)';c.lineWidth=1.25;
   for(const s of shown){c.beginPath();let on=false;for(const [t,p] of s){if(t<a-50||t>b+50){on=false;continue}on?c.lineTo(X(t),Yp(p)):c.moveTo(X(t),Yp(p));on=true}c.stroke()}
-  c.strokeStyle='#e3120b';c.fillStyle='#e3120b';c.lineWidth=2;c.beginPath();let st=false;
+  c.strokeStyle='#2e9e68';c.fillStyle='#2e9e68';c.lineWidth=2;c.beginPath();let st=false;
   for(const q of actions){if(q.at<a-2000||q.at>b+2000)continue;st?c.lineTo(X(q.at),Yp(q.pos)):c.moveTo(X(q.at),Yp(q.pos));st=true}
   c.stroke();
   for(const q of actions){if(q.at<a||q.at>b)continue;c.beginPath();c.arc(X(q.at),Yp(q.pos),2.5,0,7);c.fill()}
@@ -1748,9 +1761,10 @@ $('gimp').onchange=async e=>{
 };
 // ---------- tabs ----------
 function route(){
-  const g=location.hash==='#gallery';$('gallery').hidden=!g;document.querySelector('main').hidden=g;
-  $('tabE').toggleAttribute('aria-current',!g);$('tabG').toggleAttribute('aria-current',g);
-  if(g){$('tabG').setAttribute('aria-current','page');vid.pause();renderCards()}else{$('tabE').setAttribute('aria-current','page');gvid.pause();fit()}
+  const g=location.hash==='#gallery',h=location.hash==='#handy',e=!g&&!h;
+  $('gallery').hidden=!g;$('handytab').hidden=!h;document.querySelector('main').hidden=!e;
+  for(const [id,on] of [['tabE',e],['tabG',g],['tabH',h]]){if(on)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current')}
+  if(g){vid.pause();renderCards()}else if(e){gvid.pause();fit()}else{gvid.pause()}
 }
 const gvid=$('gvid');let gActs=[];
 addEventListener('hashchange',route);
@@ -1763,25 +1777,32 @@ const HB='https://www.handyfeeling.com/api/handy/v2',HUP='https://www.handyfeeli
 let hk='',hOff=0,hReady=false,hFor=null,hBusy=false,hPlaying=false;
 try{hk=localStorage.getItem('fs-handy-key')||''}catch(e){}
 $('hkey').value=hk;
-function hState(t,cls){$('hstat').innerHTML=`<span class="dot ${cls||''}"></span>`+t}
+function hState(t,cls){$('hstat').innerHTML=`<span class="dot ${cls||''}"></span>`+t;$('hdisc').disabled=!hReady}
 async function hreq(path,opt){const r=await fetch(HB+path,{method:'GET',...opt,headers:{'X-Connection-Key':hk,'Accept':'application/json',...(opt&&opt.body?{'Content-Type':'application/json'}:{})}});if(!r.ok)throw new Error('Handy server answered '+r.status);return r.json()}
 const inClaude=()=>{try{return window.self!==window.top}catch(e){return true}};
 async function hConnect(){
   hk=$('hkey').value.trim();if(!hk){hState('Enter your connection key first.','err');return}
   try{localStorage.setItem('fs-handy-key',hk)}catch(e){}
-  hState('Connecting…');hReady=false;hFor=null;
+  hReady=false;hFor=null;hState('Connecting…');
   try{
     const c=await hreq('/connected');
     if(!c.connected){hState('The Handy is not online. Check it is on Wi-Fi and the key is right.','err');return}
     let best=null;for(let i=0;i<6;i++){const t0=Date.now(),j=await hreq('/servertime'),t1=Date.now(),rtt=t1-t0,off=j.serverTime+rtt/2-t1;if(!best||rtt<best.rtt)best={rtt,off}}
     hOff=best.off;hReady=true;
-    hState(`<b>Connected.</b> Open a video from the gallery and press Play; the Handy follows the script.`,'on');
+    hState(`<b>Connected.</b> Open a video in the Editor or the Gallery and press Play; the Handy follows the script.`,'on');
     if(!hv.paused)hPlay();
   }catch(e){
     hState(inClaude()?'Can\'t reach the Handy from here: Claude\'s page viewer blocks connections to outside websites. Open this app in a normal browser to use the Handy (the gallery and scripts work here either way).':'Couldn\'t reach the Handy servers ('+esc(e.message)+'). Check your internet connection and key.','err');
   }
 }
 $('hconn').onclick=hConnect;
+// Disconnect: stop the Handy, forget this session. The key stays filled in so reconnecting is one tap.
+$('hdisc').onclick=async()=>{
+  $('hdisc').disabled=true;
+  await hStop();
+  hReady=false;hFor=null;hPlaying=false;hBusy=false;
+  hState('Disconnected. The Handy won\'t follow the script until you tap Connect again.');
+};
 function hInvalidate(){hFor=null}
 let hv=vid;const hActs=()=>hv===gvid?gActs:actions;
 async function hPrepare(){
@@ -1795,7 +1816,7 @@ async function hPlay(){
   if(!hReady||!hActs().length||(hv===vid&&(analyzing||scanning))||hBusy)return;hBusy=true;
   try{await hPrepare();await hreq('/hssp/play',{method:'PUT',body:JSON.stringify({estimatedServerTime:Math.round(Date.now()+hOff),startTime:Math.round(hv.currentTime*1000)})});hPlaying=true;
     hState('<b>Synced</b> · the Handy is following the script.','on')}
-  catch(e){hState('Sync failed: '+esc(e.message)+'. Tap Connect to retry.','err');hReady=false}
+  catch(e){hReady=false;hState('Sync failed: '+esc(e.message)+'. Tap Connect to retry.','err')}
   finally{hBusy=false}
 }
 async function hStop(){if(!hReady||!hPlaying)return;hPlaying=false;try{await hreq('/hssp/stop',{method:'PUT'});hState('<b>Connected</b> · paused. Press Play to continue in sync.','on')}catch(e){}}
@@ -1806,6 +1827,8 @@ for(const V of [vid,gvid]){
   V.addEventListener('waiting',()=>{if(hv===V&&hPlaying)hStop()});
   V.addEventListener('playing',()=>{if(hv===V&&hReady&&!hPlaying&&(V===gvid||(!analyzing&&!scanning)))hPlay()});
 }
+// always open on the Editor, even if the page was opened or bookmarked with #gallery or #handy
+try{history.replaceState(null,'','#editor')}catch(e){location.hash='#editor'}
 route();renderCards();
 let dlr=null;
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(json());msg('Copied. Paste it into a text file named '+fname+'.funscript')}catch(e){msg('Copy was blocked by the browser.')}};
@@ -1823,9 +1846,6 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function setStatus(h){$('status').innerHTML=h}
 function msg(t){$('msg').textContent=t}
 
-showLearn();
-if(learn.offset&&+$('c_off').value===0){$('c_off').value=cl(learn.offset,-500,500);$('o_off').textContent=$('c_off').value+' ms'}
-$('learnreset').onclick=e=>{e.preventDefault();learn={v:1,runs:0,ratios:[],fixes:{},offset:null};saveLearn();showLearn()};
 }
 </script>
 </body>
