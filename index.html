@@ -132,7 +132,7 @@ details[open]{display:grid;gap:10px}
     <div class="prog"><i id="pfill"></i></div>
     <div class="status" id="status">Ready.</div>
     <canvas id="graph" aria-label="Motion graph"></canvas>
-    <p class="hint">Grey: tracked motion. Green: generated script.</p>
+    <p class="hint">Grey: tracked motion. Green: generated script. Shaded: a gap filled in from the strokes around it.</p>
     <div class="fb">
       <label for="fbtext" class="fbh">Tell it what went wrong</label>
       <textarea id="fbtext" rows="2" placeholder="e.g. “base and tip are backwards”, “it followed the wrong face”, “missed the handjob from 1:20 to 1:45”, “strokes too shallow here”"></textarea>
@@ -164,6 +164,8 @@ details[open]{display:grid;gap:10px}
   <div id="sliders"></div>
   <label class="chk"><input type="checkbox" id="invert"> Invert direction</label>
   <label class="chk"><input type="checkbox" id="full"> Full-depth strokes (every stroke uses the whole range)</label>
+  <label class="chk"><input type="checkbox" id="fillgaps" checked> Fill tracking gaps from the strokes before and after (AI)</label>
+  <p class="hint" id="fillmsg"></p>
   <p class="hint">Stroke min and max and the sync delay for the Handy are on the Handy tab.</p>
   <div class="stats"><div><b id="sAct">0</b>actions</div><div><b id="sSpm">0</b>strokes / min</div><div><b id="sDur">0:00</b>covered</div></div>
   <div class="row">
@@ -247,6 +249,7 @@ const S={sens:{l:'Sensitivity',min:2,max:60,v:15,u:'%',h:'How much detail is kep
  smooth:{l:'Smoothing',min:0,max:10,v:0,u:'',h:'Removes jitter before the script is made.'},
  detrend:{l:'Drift removal',min:1,max:10,v:3,u:' s',h:'Window that cancels camera drift. Shorter for fast scenes.'},
  minInt:{l:'Minimum stroke time',min:40,max:600,v:120,u:' ms',h:'Strokes shorter than this are merged.'},
+ gapMax:{l:'Longest gap to fill',min:1,max:20,v:6,u:' s',h:'Tracking dropouts shorter than this are filled in from the strokes before and after.'},
  lo:{l:'Stroke min',min:0,max:50,v:0,u:'',h:''},
  hi:{l:'Stroke max',min:50,max:100,v:100,u:'',h:''},
  off:{l:'Sync delay',min:-500,max:500,v:0,u:' ms',h:'Shift the script earlier (−) or later (+) to fix sync with the video.'},
@@ -259,7 +262,7 @@ $('hsliders').innerHTML=HANDY_KEYS.map(k=>sliderHTML([k,S[k]])).join('');
 const P=k=>+$('c_'+k).value;
 
 let ho=null,hoStart=null,forceHead=null,fixOpts={},userFlip=false,swingPend=null; // userFlip: the user said base and tip were backwards
-let roi={x:.35,y:.3,w:.3,h:.4},segs=[],actions=[],shown=[],fname='video',analyzing=false,cur=null;
+let roi={x:.35,y:.3,w:.3,h:.4},segs=[],actions=[],shown=[],fills=[],fname='video',analyzing=false,cur=null;
 
 // ---------- loading ----------
 const drop=$('drop');
@@ -1635,7 +1638,7 @@ function processSeg(g){
       if(at-last<30&&!isExt)continue; // skip near-duplicate points (under one frame apart), never a stroke end
       acts.push({at,pos:Math.round(pos(i))});last=at}
     const disp=[];for(let i=0;i<n;i++)disp.push([T[i]*1000,pos(i)]);
-    return {acts,disp};
+    return {acts,disp,endExt:false}; // depth scripts end wherever tracking stopped
   }
   let ex=zigzag(s,P('sens')/100*rng);
   // merge strokes that are too short
@@ -1654,15 +1657,78 @@ function processSeg(g){
     acts.push({at:Math.max(0,Math.round(T[k]*1000+off)),pos:Math.round(p)});
   });
   const disp=[];for(let i=0;i<n;i++)disp.push([T[i]*1000,L+(H-L)*cl((s[i]-lo)/rng,0,1)]);
-  return {acts,disp};
+  return {acts,disp,endExt:true}; // stroke scripts are made of tops and bottoms, ends included
 }
+// ---------- fill tracking gaps: continue the stroke pattern from both sides ----------
+// When tracking drops out and then comes back, the strokes before and after usually belong to the same
+// movement. Measure the rhythm and the depth on each side, then lay strokes across the gap so that they
+// start where the first side left off and land on the second side's first stroke. Only this one script is
+// looked at; nothing is carried over from other videos.
+// <fill>
+function fillExtrema(acts,endExt){ // the stroke tops (+1) and bottoms (-1) in a script, alternating
+  const e=[],n=acts.length;
+  const add=(i,type)=>{if(e.length&&e[e.length-1].type===type)return;e.push({i,at:acts[i].at,pos:acts[i].pos,type})};
+  for(let i=0;i<n;i++){
+    const p=acts[i-1],q=acts[i+1],a=acts[i];
+    if(p&&q){if((a.pos-p.pos)*(q.pos-a.pos)<0)add(i,a.pos>p.pos?1:-1)}
+    else if(endExt&&n>=2){const o=p||q;if(Math.abs(a.pos-o.pos)>=3)add(i,a.pos>o.pos?1:-1)}
+  }
+  return e;
+}
+function fillMed(a){const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2}
+function fillSide(e,fromEnd){ // rhythm and depth of the strokes next to a gap, or null if there is no clear pattern
+  if(e.length<4)return null;
+  const W=10000,w=fromEnd?e.filter(x=>x.at>=e[e.length-1].at-W):e.filter(x=>x.at<=e[0].at+W);
+  if(w.length<4)return null;
+  const d=[];for(let i=1;i<w.length;i++)d.push(w[i].at-w[i-1].at);
+  const h=fillMed(d);                                        // time from a top to the next bottom
+  if(h<100||h>3000)return null;
+  if(fillMed(d.map(x=>Math.abs(x-h)))/h>.4)return null;      // too uneven to continue
+  const tops=w.filter(x=>x.type>0).map(x=>x.pos),bots=w.filter(x=>x.type<0).map(x=>x.pos);
+  if(!tops.length||!bots.length)return null;
+  const top=fillMed(tops),bot=fillMed(bots);
+  if(top-bot<8)return null;                                   // barely moving
+  return {h,top,bot,anchor:fromEnd?w[w.length-1]:w[0]};
+}
+function fillGaps(per,maxGap){ // per: [{acts,endExt}] in time order. Returns the gaps it filled.
+  const filled=[];
+  for(let k=0;k+1<per.length;k++){
+    const A=per[k],B=per[k+1];
+    if(!A.acts.length||!B.acts.length)continue;
+    const gap=B.acts[0].at-A.acts[A.acts.length-1].at;
+    if(gap<=0||gap>maxGap)continue;
+    const L=fillSide(fillExtrema(A.acts,A.endExt),true),R=fillSide(fillExtrema(B.acts,B.endExt),false);
+    if(!L||!R||Math.max(L.h,R.h)/Math.min(L.h,R.h)>1.7)continue; // no clear pattern, or a different rhythm
+    const aL=L.anchor,aR=R.anchor,span=aR.at-aL.at,h=(L.h+R.h)/2;
+    let N=0,best=1e9;                                            // N half-strokes between the two anchors
+    for(let n=2;n<=Math.ceil(span/(h*.65));n++){
+      if((n%2===0)!==(aL.type===aR.type))continue;              // a top must land on a top, a bottom on a bottom
+      const r=span/n/h;
+      if(r>=.65&&r<=1.5&&Math.abs(r-1)<best){best=Math.abs(r-1);N=n}
+    }
+    if(!N)continue;
+    const hh=span/N,mid=[];
+    for(let i=1;i<N;i++){
+      const f=i/N,type=i%2?-aL.type:aL.type;
+      mid.push({at:Math.round(aL.at+i*hh),pos:Math.round(type>0?L.top+(R.top-L.top)*f:L.bot+(R.bot-L.bot)*f)});
+    }
+    A.acts=A.acts.slice(0,aL.i+1);B.acts=B.acts.slice(aR.i);     // drop the unfinished stroke on each side
+    A.extra=(A.extra||[]).concat(mid);
+    filled.push({a:aL.at,b:aR.at,n:N-1});
+  }
+  return filled;
+}
+// </fill>
 function recompute(){
-  actions=[];shown=[];
-  for(const g of segs){const r=processSeg(g);actions.push(...r.acts);shown.push(r.disp)}
+  actions=[];shown=[];fills=[];
+  const per=segs.map(g=>{const r=processSeg(g);shown.push(r.disp);return {acts:r.acts,endExt:r.endExt,t0:g[0].t}}).sort((p,q)=>p.t0-q.t0);
+  if($('fillgaps').checked)fills=fillGaps(per,P('gapMax')*1000);
+  for(const r of per){actions.push(...r.acts);if(r.extra)actions.push(...r.extra)}
   if(!segs.length&&loadedActs)actions=loadedActs.slice(); // a saved script opened from the gallery
   actions.sort((a,b)=>a.at-b.at);
   actions=actions.filter((a,i)=>i===0||a.at>actions[i-1].at);
-  const cov=segs.reduce((s,g)=>s+g[g.length-1].t-g[0].t,0);
+  const cov=segs.reduce((s,g)=>s+g[g.length-1].t-g[0].t,0)+fills.reduce((s,f)=>s+(f.b-f.a)/1000,0);
+  $('fillmsg').textContent=fills.length?`Filled ${fills.length} gap${fills.length===1?'':'s'} (${fmt(fills.reduce((s,f)=>s+(f.b-f.a)/1000,0))} in total), shaded on the graph.`:'';
   $('sAct').textContent=actions.length;
   $('sSpm').textContent=cov>0?Math.round(actions.length/2/(cov/60)):0;
   $('sDur').textContent=fmt(cov);
@@ -1671,7 +1737,7 @@ function recompute(){
   drawGraph();
 }
 Object.keys(S).forEach(k=>$('c_'+k).oninput=()=>{$('o_'+k).textContent=P(k)+S[k].u;if(k!=='span')recompute();else drawGraph()});
-['invert','full'].forEach(i=>$(i).onchange=recompute);
+['invert','full','fillgaps'].forEach(i=>$(i).onchange=recompute);
 function posAt(ms){
   if(!actions.length||ms<actions[0].at||ms>actions[actions.length-1].at)return null;
   let a=0,b=actions.length-1;while(b-a>1){const m=(a+b)>>1;if(actions[m].at<=ms)a=m;else b=m}
@@ -1690,6 +1756,7 @@ function drawGraph(){
   for(const p of [0,50,100]){c.beginPath();c.moveTo(0,Yp(p));c.lineTo(W,Yp(p));c.stroke()}
   c.strokeStyle='rgba(140,150,160,.7)';c.lineWidth=1.25;
   for(const s of shown){c.beginPath();let on=false;for(const [t,p] of s){if(t<a-50||t>b+50){on=false;continue}on?c.lineTo(X(t),Yp(p)):c.moveTo(X(t),Yp(p));on=true}c.stroke()}
+  c.fillStyle='rgba(46,158,104,.16)';for(const f of fills){if(f.b<a||f.a>b)continue;c.fillRect(X(f.a),0,X(f.b)-X(f.a),H)}
   c.strokeStyle='#2e9e68';c.fillStyle='#2e9e68';c.lineWidth=2;c.beginPath();let st=false;
   for(const q of actions){if(q.at<a-2000||q.at>b+2000)continue;st?c.lineTo(X(q.at),Yp(q.pos)):c.moveTo(X(q.at),Yp(q.pos));st=true}
   c.stroke();
