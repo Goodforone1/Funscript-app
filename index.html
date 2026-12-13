@@ -162,7 +162,9 @@ details[open]{display:grid;gap:10px}
 <aside class="side">
   <h2>Script settings</h2>
   <div id="sliders"></div>
-  <p class="hint">Stroke range, timing and direction for the Handy are on the Handy tab.</p>
+  <label class="chk"><input type="checkbox" id="invert"> Invert direction</label>
+  <label class="chk"><input type="checkbox" id="full"> Full-depth strokes (every stroke uses the whole range)</label>
+  <p class="hint">Stroke min and max and the sync delay for the Handy are on the Handy tab.</p>
   <div class="stats"><div><b id="sAct">0</b>actions</div><div><b id="sSpm">0</b>strokes / min</div><div><b id="sDur">0:00</b>covered</div></div>
   <div class="row">
     <button id="dl" class="pri" disabled>Download .funscript</button>
@@ -231,10 +233,8 @@ details[open]{display:grid;gap:10px}
   </div>
   <div class="handy">
     <h3>Stroke settings</h3>
-    <p class="hint">These shape the strokes the Handy plays. Changes apply to the script in the Editor right away.</p>
+    <p class="hint">How far the Handy strokes and how its timing lines up with the video. Changes apply to the script in the Editor right away.</p>
     <div id="hsliders"></div>
-    <label class="chk"><input type="checkbox" id="invert"> Invert direction</label>
-    <label class="chk"><input type="checkbox" id="full"> Full-depth strokes (every stroke uses the whole range)</label>
   </div>
 </section>
 
@@ -247,12 +247,12 @@ const S={sens:{l:'Sensitivity',min:2,max:60,v:15,u:'%',h:'How much detail is kep
  smooth:{l:'Smoothing',min:0,max:10,v:0,u:'',h:'Removes jitter before the script is made.'},
  detrend:{l:'Drift removal',min:1,max:10,v:3,u:' s',h:'Window that cancels camera drift. Shorter for fast scenes.'},
  minInt:{l:'Minimum stroke time',min:40,max:600,v:120,u:' ms',h:'Strokes shorter than this are merged.'},
- lo:{l:'Bottom position',min:0,max:50,v:0,u:'',h:''},
- hi:{l:'Top position',min:50,max:100,v:100,u:'',h:''},
- off:{l:'Timing offset',min:-500,max:500,v:0,u:' ms',h:'Shift the script earlier (−) or later (+) to fix sync.'},
+ lo:{l:'Stroke min',min:0,max:50,v:0,u:'',h:''},
+ hi:{l:'Stroke max',min:50,max:100,v:100,u:'',h:''},
+ off:{l:'Sync delay',min:-500,max:500,v:0,u:' ms',h:'Shift the script earlier (−) or later (+) to fix sync with the video.'},
  span:{l:'Graph span',min:4,max:60,v:10,u:' s',h:''}};
-// the stroke sliders live on the Handy tab; the rest stay in the Editor
-const HANDY_KEYS=['minInt','lo','hi','off'];
+// stroke min/max and sync delay live on the Handy tab; the rest stay in the Editor
+const HANDY_KEYS=['lo','hi','off'];
 const sliderHTML=([k,s])=>`<div class="ctl"><label for="c_${k}">${s.l}<output id="o_${k}">${s.v}${s.u}</output></label><input type="range" id="c_${k}" min="${s.min}" max="${s.max}" value="${s.v}">${s.h?`<small>${s.h}</small>`:''}</div>`;
 $('sliders').innerHTML=Object.entries(S).filter(([k])=>!HANDY_KEYS.includes(k)).map(sliderHTML).join('');
 $('hsliders').innerHTML=HANDY_KEYS.map(k=>sliderHTML([k,S[k]])).join('');
