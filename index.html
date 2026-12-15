@@ -559,16 +559,16 @@ function drawOv(){
     c.strokeStyle=analyzing?'#6fb3d2':'#4cc38a';c.strokeRect(r.x*W,r.y*H,r.w*W,r.h*H);
   }else{
     c.font=`600 ${12*d}px Inter,sans-serif`;
-    for(const key of $('headfb').checked?['m','h','f']:['m','h']){
+    for(const key of $('headfb').checked?['m','v','h','f']:['m','v','h']){
       const live=analyzing||preview,b=drag&&drag.cur&&pick===key?drag.cur:live?(trks[key]?boxOf(trks[key]):null):boxes[key];if(!b)continue;
       const on=live&&src===key;
-      c.strokeStyle=COL[key];c.setLineDash(live&&!on?[6*d,4*d]:[]);c.lineWidth=(on?3:2)*d;if(key==='h')c.strokeRect(b.x*W,b.y*H,b.w*W,b.h*H);else circ(c,b,W,H);
-      c.setLineDash([]);c.fillStyle=COL[key];c.fillText(NAME[key]+(on?' · in use':''),b.x*W+4*d,b.y*H-6*d);
+      c.strokeStyle=COL[key];c.setLineDash(live&&!on?[6*d,4*d]:[]);c.lineWidth=(on?3:2)*d;if(key==='h'||key==='v')c.strokeRect(b.x*W,b.y*H,b.w*W,b.h*H);else circ(c,b,W,H);
+      c.setLineDash([]);c.fillStyle=COL[key];c.fillText((key==='v'&&trks.v&&trks.v.kind==='anus'?'Anus':NAME[key])+(on?' · in use':''),b.x*W+4*d,b.y*H-6*d);
     }
     {const live=analyzing||preview,xs=(live?(trks.mx||[]).map(boxOf):(boxes.mx||[])).slice();if(drag&&drag.cur&&pick==='x')xs.push(drag.cur);
      xs.forEach((b,i)=>{c.strokeStyle=COL.m;c.setLineDash([6*d,4*d]);c.lineWidth=2*d;circ(c,b,W,H);c.setLineDash([]);c.fillStyle=COL.m;c.fillText('Face '+(i+2),b.x*W+4*d,b.y*H-6*d)})}
     c.lineWidth=1.5*d;c.setLineDash([3*d,3*d]);
-    for(const q of dets){if(FEMALEBODY.includes(q.cls))continue;const g=isGen(q),bd=BODY.includes(q.cls);c.strokeStyle=g?'#6fb3d2':bd?'rgba(255,200,120,.75)':'rgba(255,255,255,.7)';c.strokeRect(q.x/vid.videoWidth*W,q.y/vid.videoHeight*H,q.w/vid.videoWidth*W,q.h/vid.videoHeight*H);
+    for(const q of dets){if(FEMALEBODY.includes(q.cls)&&!ENTRY.includes(q.cls))continue;const g=isGen(q),bd=BODY.includes(q.cls);c.strokeStyle=g?'#6fb3d2':bd?'rgba(255,200,120,.75)':'rgba(255,255,255,.7)';c.strokeRect(q.x/vid.videoWidth*W,q.y/vid.videoHeight*H,q.w/vid.videoWidth*W,q.h/vid.videoHeight*H);
       c.fillStyle=c.strokeStyle;c.fillText((g?'Genitals ':bd?'Body ':'Face ')+Math.round(q.s*100)+'%',q.x/vid.videoWidth*W+4*d,(q.y+q.h)/vid.videoHeight*H-6*d)}
     c.setLineDash([]);c.lineWidth=2*d;
     if(ho&&ho.k){const k=ho.k,x=(k.cx-k.rw/2)/k.vw*W,y=(k.cy-k.rh/2)/k.vh*H;c.strokeStyle=COL.f;circ(c,{x:x/W,y:y/H,w:k.rw/k.vw,h:k.rh/k.vh},W,H);c.fillStyle=COL.f;c.fillText('Head · bobbing',x+4*d,y-6*d)}
@@ -677,7 +677,7 @@ function followStep(){
 }
 // depth mode: base is tracked, tip is fixed relative to base; mouth box has priority over hand box
 let axis=null,marking=0,trkB=null,boxes={m:null,h:null,f:null,mx:[]},pick='m',trks={m:null,h:null,f:null},src=null,curE=null,curS=1,fN=0;
-const NAME={m:'Face',h:'Hand',f:'Head'},COL={m:'#e3120b',h:'#f2a900',f:'#b9a3ff'};
+const NAME={m:'Face',h:'Hand',f:'Head',v:'Vagina'},COL={m:'#e3120b',h:'#f2a900',f:'#b9a3ff',v:'#ff5fa2'};
 function startDepth(){
   trks={m:boxes.m?mkTrk(boxes.m):null,h:boxes.h?mkTrk(boxes.h):null,f:boxes.f&&$('headfb').checked?mkTrk(boxes.f):null,mx:(boxes.mx||[]).map(mkTrk)};mouthAdds=[];hr=[];if(axisNew)resetCal();
   trkB=mkBase(axis.bx*vid.videoWidth,axis.by*vid.videoHeight,.1*vid.videoWidth);
@@ -702,7 +702,7 @@ function arcF(u){const A=arc();if(u<=0)return u*Math.sqrt(1+(4*bend)**2)/A.S;if(
   const x=u*A.n,i=Math.floor(x);return (A.s[i]+(A.s[Math.min(A.n,i+1)]-A.s[i])*(x-i))/A.S}
 function arcU(F){if(F<=0||F>=1||Math.abs(bend)<.005)return F;let lo=0,hi=1;for(let j=0;j<20;j++){const m=(lo+hi)/2;if(arcF(m)<F)lo=m;else hi=m}return (lo+hi)/2}
 function along(k){ // position of a tracker along base→tip: f (0 base … 1 tip, along the curve) and distance from it (in lengths)
-  if(k===trks.m||(trks.mx&&trks.mx.includes(k)))return lipAlong(k);
+  if(k===trks.m||k===trks.v||(trks.mx&&trks.mx.includes(k)))return lipAlong(k);
   const b=basePx(),dx=(axis.tx-axis.bx)*k.vw,dy=(axis.ty-axis.by)*k.vh,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,px=k.cx-b.x,py=k.cy-b.y;
   const u=(px*ux+py*uy)/L,p=(px*-uy+py*ux)/L;
   if(Math.abs(bend)<.005)return {f:u,off:Math.abs(p),u,p};
@@ -769,7 +769,7 @@ function depthStep(){
   const g=gmc();
   if(g.cut){cutFlag=true;fix=null;mouthAdds=[];dets=[];resetShape();stillReset();return null}
   camStill(g); // new shot: don't carry anything over from the last person
-  const all=[trkB,trks.m,trks.h,trks.f,...(trks.mx||[])];
+  const all=[trkB,trks.m,trks.v,trks.h,trks.f,...(trks.mx||[])];
   for(const k of all)if(k){k.cx+=g.dx;k.cy+=g.dy}
   // faces the AI found near the line become extra mouth trackers (up to 3 extra)
   if(mouthAdds.length){const vw=vid.videoWidth,vh=vid.videoHeight;trks.mx=trks.mx||[];
@@ -787,8 +787,13 @@ function depthStep(){
   if(trkB.virt){trkB.vf=(trkB.vf||0)+1;
     // its surroundings changed (zoom, a swing): re-lock it on the current picture at the same point before giving up
     if(!baseOut()&&trkB.vf>=4&&trkB.vf%4===0){const b0=basePx(),o=trkB,vf=o.vf;trkB=mkBase(b0.x,b0.y,o.rw);trkB.vf=vf;trkB.virt=true}
-    if(!hf&&trkB.vf>45&&!(trks.m||trks.h||(trks.mx&&trks.mx.length)))return null}else trkB.vf=0;
-  for(const key of ['m','h','f'])if(trks[key]&&!trkStep(trks[key]))trks[key]=null;
+    if(!hf&&trkB.vf>45&&!(trks.m||trks.v||trks.h||(trks.mx&&trks.mx.length)))return null}else trkB.vf=0;
+  if(entryFix){const q=entryFix,vw=vid.videoWidth,vh=vid.videoHeight,eb=entryBox(q);entryFix=null;
+    if(!trks.v||Math.hypot(trks.v.cx-(eb.x+eb.w/2),trks.v.cy-(eb.y+eb.h/2))>Math.max(eb.w,eb.h)*.8){trks.v=mkTrk({x:cl(eb.x/vw,0,1),y:cl(eb.y/vh,0,1),w:eb.w/vw,h:eb.h/vh})}
+    else{trks.v.cx+=(eb.x+eb.w/2-trks.v.cx)*.6;trks.v.cy+=(eb.y+eb.h/2-trks.v.cy)*.6}
+    trks.v.kind=q.cls===6?'anus':'vagina';trks.v.seen=0}
+  if(trks.v&&(trks.v.seen=(trks.v.seen||0)+1)>150)trks.v=null; // the AI hasn't seen it for ~5 s
+  for(const key of ['m','v','h','f'])if(trks[key]&&!trkStep(trks[key]))trks[key]=null;
   trks.mx=(trks.mx||[]).filter(k=>trkStep(k));
   // drop mouth trackers that slid onto the base or onto another mouth
   {const nearB=k=>Math.hypot(k.cx-trkB.cx,k.cy-trkB.cy)<Math.max(trkB.rw,k.rw)*.5;
@@ -807,7 +812,7 @@ function depthStep(){
   if(hp!=null){hr.push(hp);if(hr.length>120)hr.shift()}
   // no mouth touching: look for a hand by movement on the shaft itself
   // the mouth has priority: hands only count once the mouth has been off the shaft for a second
-  if(trks.m&&touching(trks.m,along(trks.m))){mUse=0;if(trks.h&&trks.h.auto&&!fixOpts.handFirst)trks.h=null;if(!fixOpts.handFirst)handCand=[]}else mUse++;
+  if((trks.m&&touching(trks.m,along(trks.m)))||(trks.v&&touching(trks.v,along(trks.v)))){mUse=0;if(trks.h&&trks.h.auto&&!fixOpts.handFirst)trks.h=null;if(!fixOpts.handFirst)handCand=[]}else mUse++;
   const handOK=!fixOpts.noHand&&(mUse>30||!!fixOpts.handFirst);
   if(handOK&&fN%6===0&&!trkB.virt&&(!trks.h||(trks.h.auto&&trks.h.miss>20)))autoHand();
   // the shaft can swing to any angle: look all around the base — also while the base is only being held in place,
@@ -817,13 +822,13 @@ function depthStep(){
   if(baseIn&&fN%2===0&&$('rot').checked)shaftTurn();
   if(genLeash&&!trkB.virt&&Math.abs(vid.currentTime-genLeash.t)<1.2){const g=genLeash,b=basePx(),m=Math.max(g.w,g.h)*.15,x=cl(b.x,g.x-m,g.x+g.w+m),y=cl(b.y,g.y-m,g.y+g.h+m);
     if(x!==b.x||y!==b.y){trkB.ox+=(x-b.x)*.5;trkB.oy+=(y-b.y)*.5}} // the base can't leave the genitals the AI last saw
-  if(baseIn&&!trkB.virt&&(fN%2===1||(trks.h&&src==='h'))){let cf=null;for(const k of [trks.m,trks.h]){if(!k)continue;const a=along(k);if(touching(k,a))cf=Math.min(cf==null?9:cf,a.f)}shapeStep(cf)}
+  if(baseIn&&!trkB.virt&&(fN%2===1||(trks.h&&src==='h'))){let cf=null;for(const k of [trks.m,trks.v,trks.h]){if(!k)continue;const a=along(k);if(touching(k,a))cf=Math.min(cf==null?9:cf,a.f)}shapeStep(cf)}
   stillPin(); // camera hasn't moved: the base goes back exactly where it was
   if(baseIn&&!trkB.virt&&genLeash&&Math.abs(vid.currentTime-genLeash.t)<1.2)genAim();
 
   if(trks.h&&trks.h.auto){const k=trks.h,vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L,a=along(k),o=(k.cx-b.x)*nx+(k.cy-b.y)*ny-bp(cl(a.u,0,1))*L;
     if(Math.abs(o)<shaftW().w*2.5){k.cx-=nx*o*.5;k.cy-=ny*o*.5}} // a hand grips the shaft: keep its middle on the shaft even when the forearm drags the tracker sideways
-  for(const key of fixOpts.handFirst?['h','m']:['m','h']){const k=trks[key];if(!k)continue;if(key==='h'&&!handOK)continue;const a=along(k);
+  for(const key of fixOpts.handFirst?['h','m','v']:['m','v','h']){const k=trks[key];if(!k)continue;if(key==='h'&&!handOK)continue;const a=along(k);
     if(!touching(k,a)){k.miss=(k.miss||0)+1;if(k.auto&&k.miss>(k.ok?120:45))trks[key]=null;continue}k.miss=0;
     // a found hand has to actually slide along the shaft; something sitting still on it isn't a hand
     if(k.auto&&!k.ok){k.us=k.us||[];k.us.push(a.f);const r=Math.max(...k.us)-Math.min(...k.us);
@@ -832,11 +837,14 @@ function depthStep(){
       if(cm&&a.u>=cm.a-.02&&a.u<=cm.b+.02&&cm.b-cm.a<=.3){k.mo=cl((k.mo||0)*.7+(a.u-cm.mid)*.3,-.06,.06);src=key;return arcF(cm.mid)} // the covered stretch around the hand: its middle // middle of the covered stretch
       if(k.mo){src=key;return arcF(a.u-k.mo)}} // can't read the cover this frame: use the tracker minus its known offset from the middle
     if(key==='m'){const cs=coverStart(a.u);if(cs!=null){const f=arcF(.3*a.u+.7*cs);src=key;if(hp!=null)calAdd(hp,f);return f}} // lips seen on the shaft itself: average with the lip line
+    if(key==='v'){const cs=coverStart(a.u+(k.vo||0),.25,.04);if(cs!=null){ // where the shaft disappears into her is the depth; pull the box there too
+        k.vo=cl((k.vo||0)*.6+(cs-a.u)*.4,-.2,.2);const vw=vid.videoWidth,vh=vid.videoHeight,dxx=(axis.tx-axis.bx)*vw,dyy=(axis.ty-axis.by)*vh,du=(cs-a.u)*.5;k.cx+=dxx*du;k.cy+=dyy*du;src=key;return arcF(.1*a.u+.9*cs)}
+      if(k.vo){src=key;return arcF(a.u+k.vo)}} // can't see the entry this frame: the box plus how far off it usually is
     if(true){src=key;if(key==='m'&&hp!=null)calAdd(hp,a.f);return a.f}}
   // contact area out of view: estimate depth from the head
   if(hp!=null){const d=headDepth(hp);if(d!=null){src='f';return d}}
   src=null;
-  return (trks.m||trks.h||(trks.mx&&trks.mx.length)||!trkB.virt)?NaN:null; // NaN = tracking fine, but nothing is touching
+  return (trks.m||trks.v||trks.h||(trks.mx&&trks.mx.length)||!trkB.virt)?NaN:null; // NaN = tracking fine, but nothing is touching
 }
 // the AI's genital box lies along the shaft from the base: the line may not swing off it
 function genAim(){
@@ -846,7 +854,7 @@ function genAim(){
 // wide look: try every direction from the base and pick the one whose edges look most like a shaft running that way
 function sweepAngle(){
   const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,{w}=shaftW(),c=Math.atan2(dy,dx);
-  let lim=.55;if(trks.m){const a=along(trks.m);if(touching(trks.m,a))lim=cl(a.f-.08,.25,.55)}
+  let lim=.55;for(const k of [trks.m,trks.v]){if(!k)continue;const a=along(k);if(touching(k,a))lim=Math.min(lim,cl(a.f-.08,.25,.55))}
   const R=L*lim+w,x0=Math.max(0,b.x-R),y0=Math.max(0,b.y-R),x1=Math.min(vw,b.x+R),y1=Math.min(vh,b.y+R),W=x1-x0,H=y1-y0;if(W<12||H<12)return;
   const sc=Math.min(1,96/Math.max(W,H)),ow=Math.max(12,Math.round(W*sc)),oh=Math.max(12,Math.round(H*sc)),g=crop(x0,y0,W,H,ow,oh);
   const pts=[];for(let y=1;y<oh-1;y++)for(let x=1;x<ow-1;x++){const i=y*ow+x;
@@ -862,7 +870,7 @@ function sweepAngle(){
     const sides=(edge/ne)/((mid/nm)+1e-6);
     return ratio<.3||sides<1.4?-1:ratio*Math.sqrt(per/(n+1))};
   // a mouth on the shaft swings with it: while one is touching, a new angle must still pass through it (it checks, never steers)
-  let mk=null;if(trks.m){const a=along(trks.m);if(touching(trks.m,a))mk={x:trks.m.cx-b.x,y:trks.m.cy-b.y,r:w*.75+Math.min(trks.m.rw,trks.m.rh)*.35}}
+  let mk=null;const mt=[trks.m,trks.v].find(k=>k&&touching(k,along(k)));if(mt)mk={x:mt.cx-b.x,y:mt.cy-b.y,r:w*.75+Math.min(mt.rw,mt.rh)*.35};
   const gl=genLeash&&Math.abs(vid.currentTime-genLeash.t)<1.2?genLeash:null,gv=gl?{x:gl.x+gl.w/2-b.x,y:gl.y+gl.h/2-b.y}:null,ga=gv&&Math.hypot(gv.x,gv.y)>Math.min(gl.w,gl.h)*.5?Math.atan2(gv.y,gv.x):null;
   const fitsMouth=t=>ga==null||Math.abs(Math.atan2(Math.sin(t-ga),Math.cos(t-ga)))<.6; // a new angle has to point through the genitals the AI sees, not at some random edge
   let best=Math.max(0,score(c)),bt=c;
@@ -874,14 +882,14 @@ function sweepAngle(){
 }
 // ---------- reading the shaft's own edges along its length: girth, true length, where it's covered ----------
 let girthM=null,lenLock=null,tipHist=[],zoomE=1,zoomN=0,sideBase=null,lastScan=null;
-function resetShape(){genExt=[];coverSeen=[];turnHist=[];genLeash=null;rootHist=[];rootCool=0;girthM=null;lenLock=null;tipHist=[];zoomE=1;zoomN=0;sideBase=null;lastScan=null}
+function resetShape(){entryFix=null;genExt=[];coverSeen=[];turnHist=[];genLeash=null;rootHist=[];rootCool=0;girthM=null;lenLock=null;tipHist=[];zoomE=1;zoomN=0;sideBase=null;lastScan=null}
 function shaftScan(uMax,crossLim,uMin=0){
   const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy,ny=ux;
   const w=shaftW().w,sMax=Math.max(w*1.5,8);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(let i=0;i<=8;i++){const u=uMin+(uMax-uMin)*i/8,cx=b.x+dx*u+nx*bp(Math.min(u,1))*L,cy=b.y+dy*u+ny*bp(Math.min(u,1))*L;x0=Math.min(x0,cx-sMax);x1=Math.max(x1,cx+sMax);y0=Math.min(y0,cy-sMax);y1=Math.max(y1,cy+sMax)}
   x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(vw,x1);y1=Math.min(vh,y1);const W=x1-x0,H=y1-y0;if(W<12||H<12)return null;
   const sc=Math.min(1,88/Math.max(W,H)),ow=Math.max(12,Math.round(W*sc)),oh=Math.max(12,Math.round(H*sc)),g=crop(x0,y0,W,H,ow,oh);
-  const avoid=[trks.m,trks.h,...(trks.mx||[])].filter(Boolean).map(k=>({x:k.cx,y:k.cy,hw:(k.rw||0)*.6+4,hh:(k.rh||0)*.6+4})); // girth is read away from mouths and hands
+  const avoid=[trks.m,trks.v,trks.h,...(trks.mx||[])].filter(Boolean).map(k=>({x:k.cx,y:k.cy,hw:(k.rw||0)*.6+4,hh:(k.rh||0)*.6+4})); // girth is read away from mouths and hands
   const N=Math.round((uMax-uMin)*20),side=new Float64Array(N),sideN=new Float64Array(N),sL=new Float64Array(N),sLN=new Float64Array(N),sR=new Float64Array(N),sRN=new Float64Array(N),CB=28,cross=new Float64Array(CB),crossN=new Float64Array(CB),aL=new Float64Array(N),aR=new Float64Array(N);
   for(let y=1;y<oh-1;y++)for(let x=1;x<ow-1;x++){
     const px=x0+(x+.5)*W/ow-b.x,py=y0+(y+.5)*H/oh-b.y,u=(px*ux+py*uy)/L;if(u<uMin||u>=uMax)continue;
@@ -924,18 +932,18 @@ function measureTip(S){
   {const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,x=b.x+dx*(tipU+.06),y=b.y+dy*(tipU+.06),mg=.02*Math.min(vw,vh);
    if(x<mg||y<mg||x>vw-mg||y>vh-mg){tipHist=[];return}}
   {const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,x=b.x+dx*tipU,y=b.y+dy*tipU,r=Math.max(S.w*1.6,Math.hypot(dx,dy)*.12);
-   for(const k of [trks.m,trks.h,...(trks.mx||[])])if(k&&Math.hypot(k.cx-x,k.cy-y)<r+Math.max(k.rw||0,k.rh||0)/2){tipHist=[];return}} // a mouth or hand right at the end: its edges aren't the shaft's, never stretch the length to reach it // the edges stop at the frame border, not at the tip: that's not the true length
+   for(const k of [trks.m,trks.v,trks.h,...(trks.mx||[])])if(k&&Math.hypot(k.cx-x,k.cy-y)<r+Math.max(k.rw||0,k.rh||0)/2){tipHist=[];return}} // a mouth or hand right at the end: its edges aren't the shaft's, never stretch the length to reach it // the edges stop at the frame border, not at the tip: that's not the true length
   tipHist.push(tipU*S.L);if(tipHist.length>4)tipHist.shift();
   if(tipHist.length===4&&Math.max(...tipHist)/Math.min(...tipHist)<1.06){const len=tipHist.reduce((a,b)=>a+b)/4;
     if(!lenLock||Math.abs(len/S.L-1)>.04){setLen(len)}lenLock={len,girth:girthM||S.w};tipHist=[]}
 }
 // where the shaft's edges disappear = where something covers it (a hand, a thumb); its middle is the hand's position
-function coverStart(nearU){ // going up from the base, where the shaft's edges disappear into the mouth = the lips
+function coverStart(nearU,win=.12,minLen=.08){ // going up from the base, where the shaft's edges disappear into the mouth = the lips
   const S=lastScan;if(!S||!sideBase||sideBase.N!==S.N)return null;const bL=sideBase.L,bR=sideBase.R;
   const occ=occOf(S,bL,bR);let best=null;
   for(let i=0;i<S.N;){if(!occ[i]){i++;continue}let j=i;while(j<S.N&&occ[j])j++;const a=i/S.N*S.uMax,b=j/S.N*S.uMax;
-    if(b-a>=.08&&(best==null||Math.abs(a-nearU)<Math.abs(best-nearU)))best=a;i=j}
-  return best!=null&&Math.abs(best-nearU)<.12?best:null;
+    if(b-a>=minLen&&(best==null||Math.abs(a-nearU)<Math.abs(best-nearU)))best=a;i=j}
+  return best!=null&&Math.abs(best-nearU)<win?best:null;
 }
 function occOf(S,bL,bR){ // covered: both edges gone, or both replaced by texture running every which way (fingers, palm)
   const cb=sideBase.cL,cr=sideBase.cR;
@@ -964,7 +972,7 @@ function measureRoot(){
   rootHist=[]}
 function shapeStep(contactF){
   const S=shaftScan(contactF==null?1.8:1.35,contactF!=null?Math.max(.2,contactF-.1):.6);if(!S)return;if(contactF!=null||!lastScan||lastScan.N===S.N)lastScan=S;
-  const near=[trks.m,trks.h,...(trks.mx||[])].some(k=>{if(!k)return false;const a=along(k);return a.f>-.15&&a.f<1.4&&a.off*S.L<S.w*1.6}); // a hand or mouth on/next to it
+  const near=[trks.m,trks.v,trks.h,...(trks.mx||[])].some(k=>{if(!k)return false;const a=along(k);return a.f>-.15&&a.f<1.4&&a.off*S.L<S.w*1.6}); // a hand or mouth on/next to it
   measureGirth(S,near);
   if(contactF==null){ // nothing touching: learn what the uncovered edges look like, and read the true length
     if(!near){measureTip(S);measureRoot()}else tipHist=[];
@@ -999,7 +1007,7 @@ function edgeFit(lim){
   return Math.atan(slope)}
 function shaftTurn(){
   const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy,ny=ux,{w}=shaftW();
-  let lim=.6;for(const k of [trks.m,trks.h]){if(!k)continue;const a=along(k);if(touching(k,a))lim=Math.min(lim,cl(a.f-.1,.22,.6))}
+  let lim=.6;for(const k of [trks.m,trks.v,trks.h]){if(!k)continue;const a=along(k);if(touching(k,a))lim=Math.min(lim,cl(a.f-.1,.22,.6))}
   const pt=u=>({x:b.x+ux*L*u+nx*bp(u)*L,y:b.y+uy*L*u+ny*bp(u)*L});
   const fold=(a,ref)=>{let d=Math.atan2(Math.sin(a-ref),Math.cos(a-ref));if(d>Math.PI/2)d-=Math.PI;if(d<-Math.PI/2)d+=Math.PI;return d};
   const c=Math.atan2(dy,dx);
@@ -1024,7 +1032,7 @@ function autoHand(){
   const q=Math.max(w,12),at=(u,side)=>{const x=b.x+dx*u+nx*(bp(u)*L+side),y=b.y+dy*u+ny*(bp(u)*L+side);return motionIn({x:x-q/2,y:y-q/2,w:q,h:q})};
   if(handCool>0){handCool-=6;return}
   // 1) something covering the shaft that slides along it is a hand (whatever it looks like)
-  {const runs=coverRuns().filter(r=>r.b-r.a<=.4&&![trks.m,...(trks.mx||[])].some(k=>k&&Math.abs(along(k).u-r.mid)<.12));
+  {const runs=coverRuns().filter(r=>r.b-r.a<=.4&&![trks.m,trks.v,...(trks.mx||[])].some(k=>k&&Math.abs(along(k).u-r.mid)<.12));
     const prev=coverSeen.length?coverSeen[coverSeen.length-1]:null;let r=null;
     for(const q of runs)if(!r||(prev!=null?Math.abs(q.mid-prev)<Math.abs(r.mid-prev):q.b-q.a>r.b-r.a))r=q;
     coverSeen.push(r&&(prev==null||Math.abs(r.mid-prev)<.3)?r.mid:null);if(coverSeen.length>8)coverSeen.shift();
@@ -1035,7 +1043,7 @@ function autoHand(){
   if(bu>=0){const cm=coverMid(bu);if(cm&&cm.b-cm.a<=.3&&Math.abs(cm.mid-bu)<.2)bu=cm.mid} // start on the middle of what covers the shaft (the palm), not a thumb or fingertip
   // a face or mouth moving at the shaft is not a hand
   if(bu>=0){const x=b.x+dx*bu+nx*bp(bu)*L,y=b.y+dy*bu+ny*bp(bu)*L;
-    for(const k of [trks.m,trks.f,...(trks.mx||[])])if(k&&Math.hypot(k.cx-x,k.cy-y)<Math.max(k.rw,k.rh)*.5+w*.9)bu=-1}
+    for(const k of [trks.m,trks.v,trks.f,...(trks.mx||[])])if(k&&Math.hypot(k.cx-x,k.cy-y)<Math.max(k.rw,k.rh)*.5+w*.9)bu=-1}
   // it has to keep showing up on the shaft (3 of the last 4 checks), not a single flicker
   handCand.push(bu);if(handCand.length>4)handCand.shift();
   if(bu<0||handCand.filter(v=>v>=0).length<3){
@@ -1089,13 +1097,20 @@ function turn(k,a){
 }
 // ---- camera-shift compensation: whole-frame shift between frames ----
 let gPrev=null;const GW=128;
+function actMask(GW,GH){ // where the action is: around the shaft and anything touching it
+  if(!trkB||!axis)return null;const vw=vid.videoWidth,vh=vid.videoHeight,sx=GW/vw,sy=GH/vh,b=basePx(),tx=b.x+(axis.tx-axis.bx)*vw,ty=b.y+(axis.ty-axis.by)*vh,w=shaftW().w||20;
+  const M=new Uint8Array(GW*GH),box=(x0,y0,x1,y1)=>{x0=Math.max(0,Math.floor(x0*sx));x1=Math.min(GW,Math.ceil(x1*sx));y0=Math.max(0,Math.floor(y0*sy));y1=Math.min(GH,Math.ceil(y1*sy));for(let y=y0;y<y1;y++)M.fill(1,y*GW+x0,y*GW+x1)};
+  const pad=w*2.5;box(Math.min(b.x,tx)-pad,Math.min(b.y,ty)-pad,Math.max(b.x,tx)+pad,Math.max(b.y,ty)+pad);
+  for(const k of [trks.m,trks.v,trks.h,...(trks.mx||[])])if(k){const r=Math.max(k.rw,k.rh)*1.6;box(k.cx-r,k.cy-r,k.cx+r,k.cy+r)}
+  let n=0;for(const v of M)n+=v;return n>M.length*.7?null:M} // the action fills the frame: use all of it
 function gmc(){
   const vw=vid.videoWidth,vh=vid.videoHeight,GH=Math.round(GW*vh/vw),g=zm(crop(0,0,vw,vh,GW,GH)),R=10;
   let bx=0,by=0;
-  if(gPrev){let best=1e30;
-    for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){let s=0;
-      for(let y=R;y<GH-R&&s<best;y+=2){const a=y*GW,b=(y+dy)*GW+dx;for(let x=R;x<GW-R;x+=2){const v=gPrev[a+x]-g[b+x];s+=v<0?-v:v}}
-      if(s<best){best=s;bx=dx;by=dy}}
+  if(gPrev){let best=1e30;const ex=actMask(GW,GH); // the action (her body, a mouth, a hand moving over the shaft) is not the camera moving
+    const sad=(dx,dy,lim)=>{let s=0;for(let y=R;y<GH-R&&s<lim;y+=2){const a=y*GW,b=(y+dy)*GW+dx;for(let x=R;x<GW-R;x+=2){if(ex&&ex[a+x])continue;const v=gPrev[a+x]-g[b+x];s+=v<0?-v:v}}return s};
+    const s0=sad(0,0,1e30);best=s0;
+    for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){if(!dx&&!dy)continue;const s=sad(dx,dy,best*.97);
+      if(s<best*.97){best=s;bx=dx;by=dy}} // a still camera stays still unless another shift is clearly better
   }
   let cut=false;
   if(gPrev){
@@ -1224,7 +1239,7 @@ function trkMatch(k,M){
 }
 // ---------- AI detection (NudeNet, runs on this device) ----------
 const LBL=["FEMALE_GENITALIA_COVERED","FACE_FEMALE","BUTTOCKS_EXPOSED","FEMALE_BREAST_EXPOSED","FEMALE_GENITALIA_EXPOSED","MALE_BREAST_EXPOSED","ANUS_EXPOSED","FEET_EXPOSED","BELLY_COVERED","FEET_COVERED","ARMPITS_COVERED","ARMPITS_EXPOSED","FACE_MALE","BELLY_EXPOSED","MALE_GENITALIA_EXPOSED","ANUS_COVERED","FEMALE_BREAST_COVERED","BUTTOCKS_COVERED"];
-const GEN=[14],FACE=[1,12],BODY=[13,8,5],MALEBODY=[5,12],FEMALEBODY=[0,1,3,4,16],DS=320; // genitals: male only. Faces are kept for mouths; female body parts are never tracked
+const GEN=[14],FACE=[1,12],BODY=[13,8,5],MALEBODY=[5,12],FEMALEBODY=[0,1,3,4,6,16],ENTRY=[4,6],DS=320; // ENTRY: vagina (4) and anus (6) — where the shaft goes in, never the base // genitals: male only. Faces are kept for mouths; female body parts are never tracked
 let det=null,detP=null,dets=[],anchor=null,detBusy=false,detNext=0,fix=null,liveD=null;
 const dcv=document.createElement('canvas');dcv.width=dcv.height=DS;const dcx=dcv.getContext('2d',{willReadFrequently:true});
 function loadDet(){
@@ -1276,6 +1291,10 @@ async function detectAll(strong){
   if(strong||!out.some(d=>isGen(d)&&d.s>=.3))out=mergeDet(out,await detect(null,true)); // a mirrored second look cross-checks weak or missing finds
   return out.sort((a,b)=>b.s-a.s);
 }
+var entryFix=null;
+function entryBox(q){ // the opening, not the whole area the AI boxed
+  if(q.cls===6){const z=Math.max(q.w,q.h)*.8;return {x:q.x+q.w/2-z/2,y:q.y+q.h/2-z/2,w:z,h:z}}
+  return {x:q.x+q.w*.25,y:q.y+q.h*.3,w:q.w*.5,h:q.h*.5}}
 const mouthPt=f=>({x:f.x+f.w/2,y:f.y+f.h*.72});
 // ---------- genital memory: what they look like in a clear view, used to find them when mostly hidden ----------
 let genMem=null,memNext=0;
@@ -1432,12 +1451,17 @@ function detTick(t){
     if(trkB&&state!=='search'){
       const dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L2=dx*dx+dy*dy||1;
       mouthAdds=ds.filter(isFace).filter(q=>{const m=mouthPt(q),px=m.x-b.x,py=m.y-b.y,f=(px*dx+py*dy)/L2,off=Math.abs(px*dy-py*dx)/L2;return f>-.2&&f<1.6&&off<.35&&motionIn(mouthBox(q))>.8&&!banned(q)})}
+    // vagina / anus on the shaft's path: follow it like a mouth (the one nearest the line)
+    if(trkB&&state!=='search'){const dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,{w}=shaftW();let bq=null,bs=1e9;
+      for(const q of ds){if(!ENTRY.includes(q.cls)||q.s<.25)continue;const eb=entryBox(q),cx=eb.x+eb.w/2-b.x,cy=eb.y+eb.h/2-b.y,f=(cx*dx+cy*dy)/(L*L),off=Math.abs(cx*dy-cy*dx)/L;
+        if(f<-.1||f>1.3||off>w*1.2+Math.min(q.w,q.h)*.5)continue;const sc=off+Math.abs(f-.5)*L*.2;if(sc<bs){bs=sc;bq=q}}
+      if(bq)entryFix=bq}
     // keep the base on the centre line of the genitals (sideways nudge only)
     if(g&&trkB&&state!=='search'){const dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L,gx=g.x+g.w/2-b.x,gy=g.y+g.h/2-b.y;
       const uc=(gx*dx+gy*dy)/(L*L),pc=(gx*nx+gy*ny)/L,sh=(pc-bp(cl(uc,0,1)))*L;
       if(Math.abs(sh)>2&&Math.abs(sh)<Math.max(g.w,g.h))centerShift={x:nx*sh,y:ny*sh}}
     if(g&&trkB&&state!=='search'&&Math.hypot(g.x+g.w/2-b.x,g.y+g.h/2-b.y)<Math.max(g.w,g.h)*1.2){genLeash={x:g.x,y:g.y,w:g.w,h:g.h,t:vid.currentTime};
-      const hidden=atEdge(g)||[trks.m,trks.h,...(trks.mx||[])].some(k=>k&&touching(k,along(k)));
+      const hidden=atEdge(g)||[trks.m,trks.v,trks.h,...(trks.mx||[])].some(k=>k&&touching(k,along(k)));
       if(!hidden){const dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1;let ext=0;
         for(const [x,y] of [[g.x,g.y],[g.x+g.w,g.y],[g.x,g.y+g.h],[g.x+g.w,g.y+g.h]])ext=Math.max(ext,((x-b.x)*dx+(y-b.y)*dy)/L);
         if(g.s>=.45){genExt.push(ext);if(genExt.length>4)genExt.shift();
@@ -1479,7 +1503,7 @@ function applyFix(){
   const h=findNear(curE.T.h,F.scl,L.bx,L.by,L.tx,L.ty,.5,[m,trkB]);
   const f=state==='search'?null:trks.f;
   if(!m&&!h&&!f){if(state==='search')trkB=null;return false}
-  trks={m,h,f,mx:state==='search'?[]:(trks.mx||[])};gPrev=null;state='track';ho=null;hoStart=null;
+  trks={m,h,f,v:state==='search'?null:trks.v,mx:state==='search'?[]:(trks.mx||[])};gPrev=null;state='track';ho=null;hoStart=null;
   if(cutFlag){cutFlag=false;remember()} // new shot: remember this person, not the last one
   return true;
 }
@@ -1691,7 +1715,7 @@ function step(t){
   }
   cur.samples.push(mode==='depth'?{t,y:0,d:cur.d,r:curR(),s:src}:{t,y:cur.y});
   const D=vid.duration;$('pfill').style.width=(t/D*100)+'%';
-  if(cur.samples.length%10===0){setStatus(`Tracking… <b>${fmt(t)}</b> of ${fmt(D)} · ${cur.samples.length} frames`+(mode==='depth'?` · using <b>${src==='m'?'mouth':src==='h'?'hand':'head (estimated)'}</b> · depth ${Math.round(cl(cur.d,0,1)*100)}`:''));if(mode==='fixed')drawOv()}
+  if(cur.samples.length%10===0){setStatus(`Tracking… <b>${fmt(t)}</b> of ${fmt(D)} · ${cur.samples.length} frames`+(mode==='depth'?` · using <b>${src==='m'?'mouth':src==='v'?(trks.v&&trks.v.kind==='anus'?'anal':'vaginal'):src==='h'?'hand':'head (estimated)'}</b> · depth ${Math.round(cl(cur.d,0,1)*100)}`:''));if(mode==='fixed')drawOv()}
 }
 vid.onended=()=>{if(analyzing)finish(mode==='depth'&&state==='search'?lostAt:undefined)};
 $('stop').onclick=()=>{if(scan)scan.stop=true;finish(mode==='depth'&&state==='search'?lostAt:undefined)};
