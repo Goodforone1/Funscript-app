@@ -123,7 +123,7 @@ details[open]{display:grid;gap:10px}
         <input type="checkbox" id="curve" hidden>
         <label><input type="checkbox" id="rot" checked> Line turns with the angle</label>
         <label><input type="checkbox" id="useai" checked> AI keeps the line on target</label>
-        <label><input type="checkbox" id="headfb"> Use head when out of frame (experimental)</label>
+        <input type="checkbox" id="headfb" hidden>
       </div>
       <p class="hint" id="modehint"></p>
       <div class="row">
@@ -172,6 +172,8 @@ details[open]{display:grid;gap:10px}
   <label class="chk"><input type="checkbox" id="invert"> Invert direction</label>
   <label class="chk"><input type="checkbox" id="full"> Full-depth strokes (every stroke uses the whole range)</label>
   <label class="chk"><input type="checkbox" id="fillgaps" checked> Fill tracking gaps from the strokes before and after (AI)</label>
+  <label class="chk"><input type="checkbox" id="scenefill" checked> Fill blank shots with the strokes of the scene they belong to</label>
+  <label class="chk"><input type="checkbox" id="cumfin" checked> Random finish where ejaculation is spotted (5 s)</label>
   <p class="hint" id="fillmsg"></p>
   <p class="hint">Stroke min and max and the sync delay for the Handy are on the Handy tab.</p>
   <div class="stats"><div><b id="sAct">0</b>actions</div><div><b id="sSpm">0</b>strokes / min</div><div><b id="sDur">0:00</b>covered</div></div>
@@ -284,7 +286,7 @@ function load(f,keepScript){
   if(analyzing)finish();if(preview)stopPreview();vid.pause();curFile=f;if(!keepScript){loadedActs=null;curItem=null;renderCards()}hInvalidate();
   fname=f.name.replace(/\.[^.]+$/,'')||'video';
   if(vurl)URL.revokeObjectURL(vurl);vurl=URL.createObjectURL(f);vid.src=vurl;
-  segs=[];gal=[];ratios=[];handMem=null;bend=0;bendPts=[];userFlip=false;genMem=null;resetShape();axis=null;curE=null;anchor=null;dets=[];fix=null;faceFix=null;liveD=null;marking=0;
+  segs=[];gal=[];ratios=[];handMem=null;cumEv=[];cumBase=null;fps=[];bend=0;bendPts=[];userFlip=false;genMem=null;resetShape();axis=null;curE=null;anchor=null;dets=[];fix=null;faceFix=null;liveD=null;marking=0;
   undoStack.length=0;$('fbundo').disabled=true;forced=[];
   trkB=null;trks={m:null,h:null,f:null};src=null;state='track';boxes={m:null,h:null,f:null,mx:[]};resetCal();
   $('pfill').style.width=0;setMeter(0);recompute();
@@ -424,7 +426,7 @@ async function retrack(a,b,opts){
   try{
     try{await loadDet()}catch(e){}
     if(det&&!fixOpts.keepAxis){await motionAt(a);const ds=await detectAll();noteRatio(ds);dets=ds;
-      if(!setupFrom(ds,bestRatio()||LEN_PRIOR)&&fixOpts.head&&!axis)forceHead=ds.filter(isFace).sort((p,q)=>motionIn(q)-motionIn(p))[0]||null}
+      setupFrom(ds,bestRatio()||LEN_PRIOR)}
     else await seekTo(a);
     if(fixOpts.keepAxis)axisNew=true;
     if(!axis&&!forceHead)return false;
@@ -765,6 +767,22 @@ function stillPin(){
   if(!still.lock&&still.n>=8&&!trkB.virt){const b=basePx();still.hist.push(b);
     if(still.hist.length>=20){const xs=still.hist.map(p=>p.x).sort((a,b)=>a-b),ys=still.hist.map(p=>p.y).sort((a,b)=>a-b),m=xs.length>>1;still.lock={x:xs[m],y:ys[m]};still.hist=[]}}
   if(still.lock){const b=basePx();trkB.ox+=still.lock.x-b.x;trkB.oy+=still.lock.y-b.y}}
+// ejaculation: white appearing at the tip end, more than was there a moment ago
+var cumEv=[],cumBase=null,cumRun=0,cumT=0,fps=[];
+function cumStep(){
+  if(!trkB||trkB.virt||!axis)return;const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,L=Math.hypot(dx,dy)||1,{w}=shaftW();
+  const cx=b.x+dx*1.12,cy=b.y+dy*1.12,z=Math.max(w*4,L*.55),x0=cl(cx-z/2,0,vw-2),y0=cl(cy-z/2,0,vh-2),W=Math.min(z,vw-x0),H=Math.min(z,vh-y0);if(W<8||H<8)return;
+  crop(x0,y0,W,H,20,20);const d=sx.getImageData(0,0,20,20).data;let n=0;
+  for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],bb=d[i+2],mx=Math.max(r,g,bb),mn=Math.min(r,g,bb);if(mn>185&&mx-mn<45)n++}
+  const f=n/400;if(cumBase==null){cumBase=f;return}
+  const jump=f-cumBase;cumBase=cumBase*.97+f*.03;
+  if(cumBase<.25&&jump>.03){if(!cumRun)cumT=vid.currentTime;cumRun++}else cumRun=Math.max(0,cumRun-1);
+  if(cumRun>=3){cumRun=0;const t=cumT;if(!cumEv.some(x=>Math.abs(x-t)<8)){cumEv.push(t);cumEv.sort((a,b)=>a-b);setStatus(`Ejaculation spotted at <b>${fmt(t)}</b> · a random finish will be written there`)}}}
+// what a frame looks like overall, to tell which scene a shot belongs to
+function frameFP(){const vw=vid.videoWidth,vh=vid.videoHeight;if(!vw)return null;crop(0,0,vw,vh,16,9);const d=sx.getImageData(0,0,16,9).data,v=new Float32Array(16*9*3);let m=0;
+  for(let i=0,j=0;i<d.length;i+=4){v[j++]=d[i];v[j++]=d[i+1];v[j++]=d[i+2]}for(const x of v)m+=x;m/=v.length;let q=0;for(let i=0;i<v.length;i++){v[i]-=m;q+=v[i]*v[i]}q=Math.sqrt(q)||1;for(let i=0;i<v.length;i++)v[i]/=q;return v}
+function fpSim(a,b){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s}
+function noteFP(t){const v=frameFP();if(v&&!fps.some(x=>Math.abs(x.t-t)<.4)){fps.push({t,v});fps.sort((p,q)=>p.t-q.t)}}
 function depthStep(){
   const g=gmc();
   if(g.cut){cutFlag=true;fix=null;mouthAdds=[];dets=[];resetShape();stillReset();return null}
@@ -776,7 +794,7 @@ function depthStep(){
     for(const F of mouthAdds){const mb=faceBox(F),cx=mb.x+mb.w/2,cy=mb.y+mb.h/2;
       if(trks.mx.length<3&&![trks.m,...trks.mx].some(k=>k&&Math.hypot(k.cx-cx,k.cy-cy)<F.w*.8))trks.mx.push(mkTrk({x:cl(mb.x/vw,0,1),y:cl(mb.y/vh,0,1),w:mb.w/vw,h:mb.h/vh}))}
     mouthAdds=[]}
-  const hf=$('headfb').checked||!!fixOpts.head;if(!hf){trks.f=null;faceFix=null}
+  const hf=false;trks.f=null;faceFix=null; // head bobbing is not used
   if(dropMouth){dropMouth=false;trks.m=null}
   if(trks.m&&trks.m.noFace>=4)trks.m=null;if(trks.mx)trks.mx=trks.mx.filter(k=>!(k.noFace>=4)); // no face there for ~2 s: not a mouth
   if(centerShift){trkB.ox+=centerShift.x*.6;trkB.oy+=centerShift.y*.6;centerShift=null}
@@ -824,6 +842,8 @@ function depthStep(){
   if(baseIn&&fN%2===0&&$('rot').checked)shaftTurn();
   if(genLeash&&!trkB.virt&&Math.abs(vid.currentTime-genLeash.t)<1.2){const g=genLeash,b=basePx(),m=Math.max(g.w,g.h)*.15,x=cl(b.x,g.x-m,g.x+g.w+m),y=cl(b.y,g.y-m,g.y+g.h+m);
     if(x!==b.x||y!==b.y){trkB.ox+=(x-b.x)*.5;trkB.oy+=(y-b.y)*.5}} // the base can't leave the genitals the AI last saw
+  if(fN%3===2)cumStep();
+  if(fN%30===0)noteFP(vid.currentTime);
   if(baseIn&&!trkB.virt&&(fN%2===1||(trks.h&&src==='h'))){let cf=null;for(const k of [trks.m,trks.v,trks.h]){if(!k)continue;const a=along(k);if(touching(k,a))cf=Math.min(cf==null?9:cf,a.f)}shapeStep(cf)}
   stillPin(); // camera hasn't moved: the base goes back exactly where it was
   if(baseIn&&!trkB.virt&&genLeash&&Math.abs(vid.currentTime-genLeash.t)<1.2)genAim();
@@ -1467,7 +1487,7 @@ function detTick(t){
     for(const q of ds)if(isFace(q)){const d=Math.hypot(q.x+q.w/2-ref.x,q.y+q.h/2-ref.y);if(d<bd){bd=d;bf=q}}
     if(bf&&trkB&&state!=='search'&&$('headfb').checked)faceFix=bf;
     if(ds.some(isGen))noGenN=0;else noGenN++;
-    if(state==='search'&&!ds.some(isGen)&&!ho&&!hoStart&&(lostOut||(cutFlag&&noGenN>=3))){let mb=null,mm=1.4;for(const q of ds)if(isFace(q)){const m=motionIn(q);if(m>mm){mm=m;mb=q}}if(mb)hoStart=mb}
+    if(false&&state==='search'&&!ds.some(isGen)&&!ho&&!hoStart&&(lostOut||(cutFlag&&noGenN>=3))){let mb=null,mm=1.4;for(const q of ds)if(isFace(q)){const m=motionIn(q);if(m>mm){mm=m;mb=q}}if(mb)hoStart=mb}
     {const fs=ds.filter(isFace);if(fs.length)for(const k of [trks.m,...(trks.mx||[])]){if(!k)continue;
       const ok=fs.some(q=>Math.hypot(q.x+q.w/2-k.cx,q.y+q.h/2-k.cy)<Math.max(q.w,q.h)*.6);k.noFace=ok?0:(k.noFace||0)+1}}
     if(trkB&&state!=='search'){
@@ -1546,7 +1566,7 @@ async function autoScan(){
   const D=vid.duration,st=D<=120?.5:D<=600?1:2,smp=[];let hits=0;
   // 1. look through the video
   for(let t=Math.min(.2,D/2);t<D&&!scan.stop;t+=st){
-    await seekTo(t);const ds=await detectAll(true);noteRatio(ds);const g=pickGen(ds);if(g){hits++;memorize(g,lineFrom(g,nearFace(g,ds,Math.max(g.w,g.h)*2),lenFor(g,null).len,null,ds))}
+    await seekTo(t);noteFP(t);const ds=await detectAll(true);noteRatio(ds);const g=pickGen(ds);if(g){hits++;memorize(g,lineFrom(g,nearFace(g,ds,Math.max(g.w,g.h)*2),lenFor(g,null).len,null,ds))}
     smp.push({t,g,ds});dets=ds;drawOv();$('pfill').style.width=(t/D*100)+'%';
     setStatus(`Scanning… <b>${fmt(t)}</b> of ${fmt(D)} · genitals seen in ${hits} frames`);
   }
@@ -1627,15 +1647,13 @@ async function refine(auto){
   const wasScanning=scanning;scanning=true;scan=scan||{stop:false};$('stop').disabled=false;
   for(const [a,b] of gaps.slice(0,30)){if(scan.stop||!R)break;tried++;
     for(let t=a+.1;t<b-1&&!scan.stop;t+=1){
-      await motionAt(t);const ds=await detectAll(true);noteRatio(ds);
+      await motionAt(t);noteFP(t);const ds=await detectAll(true);noteRatio(ds);
       setStatus(`Fixing earlier parts… checking <b>${fmt(t)}</b> (gap ${tried} of ${Math.min(gaps.length,30)})`);
       if(setupFrom(ds,R)){drawOv();await startAnalyze(b);await waitDone();redone++;break}
       if(!pickGen(ds)&&memSetup(ds)){drawOv();await startAnalyze(b);await waitDone();redone++;memHits++;break} // genitals hidden: found from memory
-      if(!ds.some(isGen)){let mb=null,mm=1.4;for(const q of ds)if(isFace(q)){const m=motionIn(q);if(m>mm){mm=m;mb=q}}
-        if(mb){forceHead=mb;await startAnalyze(b);await waitDone();redone++;break}}
     }
   }
-  const hoT=hoRemap();
+  const hoT=0;
   if(!wasScanning){scanning=false;scan=null;$('stop').disabled=true;['analyze','play','seek','clear','mode','mark','pm','px','ph','pf','rb','af','sw','chg','scan','refine'].forEach(i=>$(i).disabled=false)}
   recompute();
   setStatus(`Fixed earlier parts using what the AI learned: `+(fixedT>0?`rescaled <b>${fmt(fixedT)}</b> of depth to the full length`:'depth scale already matched')+`; re-tracked <b>${redone}</b> of ${tried} missed part${tried===1?'':'s'}`+(memHits?` (${memHits} found from the remembered look of the genitals)`:'')+(hoT>0?`; reshaped <b>${fmt(hoT)}</b> of head-only parts to match the oral that was shown`:'')+'.'+(R?'':' (No clear full-length view found.)'));
@@ -1896,12 +1914,30 @@ function fillGaps(per,maxGap,opts){ // per: [{acts,endExt}] in time order. opts.
   return filled;
 }
 // </fill>
+// a blank stretch between scenes that had strokes: find the scene it looks like and repeat that scene's strokes there
+function sceneFill(per){
+  const out=[],iv=per.filter(r=>r.acts.length>=6).map(r=>({r,a:r.acts[0].at,b:r.acts[r.acts.length-1].at}));
+  const off=P('off'),fpIn=(a,b)=>fps.filter(x=>x.t*1000+off>a&&x.t*1000+off<b);
+  for(let k=0;k+1<iv.length;k++){const A=iv[k],B=iv[k+1],g0=Math.max(A.b,A.r.extra&&A.r.extra.length?A.r.extra[A.r.extra.length-1].at:0),g1=B.a;
+    if(g1-g0<2500)continue;const gp=fpIn(g0+300,g1-300);if(!gp.length)continue;
+    let best=null,bs=.5;for(const c of iv){const cp=fpIn(c.a,c.b);if(!cp.length)continue;let sum=0;for(const x of gp){let m=-1;for(const y of cp)m=Math.max(m,fpSim(x.v,y.v));sum+=m}const sim=sum/gp.length;if(sim>bs||(best&&Math.abs(sim-bs)<.02&&c===A)){bs=sim;best=c}}
+    if(!best)continue; // looks like none of the stroke scenes (e.g. talking): leave it blank
+    const S=best.r.acts,dur=S[S.length-1].at-S[0].at;if(dur<800)continue;let half=0;for(let i=1;i<S.length;i++)half+=S[i].at-S[i-1].at;half/=S.length-1;
+    const mid=[];let base=g0+half;
+    out:for(;;){for(const x of S){const at=base+x.at-S[0].at;if(at>g1-half)break out;mid.push({at:Math.round(at),pos:x.pos})}base+=dur+half} // the matching scene's strokes, repeated across the blank
+    if(mid.length<2)continue;A.r.extra=(A.r.extra||[]).concat(mid);out.push({a:g0,b:g1,n:mid.length,scene:true})}
+  return out}
+// a quick random sequence for the finish
+function cumRandom(a,b){let seed=(a/7|0)^0x5f3759df;const rnd=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return ((seed>>>0)%10000)/10000};
+  const o=[];let t=a,up=true;while(t<b){const amp=35+rnd()*60,c=50+(rnd()-.5)*30;o.push({at:Math.round(t),pos:Math.round(cl(up?c+amp/2:c-amp/2,0,100))});up=!up;t+=110+rnd()*260}return o}
 function recompute(){
   actions=[];shown=[];fills=[];
   const per=segs.map(g=>{const r=processSeg(g);shown.push(r.disp);return {acts:r.acts,endExt:r.endExt,t0:g[0].t}}).sort((p,q)=>p.t0-q.t0);
   for(const [a,b] of forced)fills.push(...fillGaps(per,Infinity,{loose:true,only:[a*1000+P('off')-300,b*1000+P('off')+300]})); // asked for by hand
   if($('fillgaps').checked)fills.push(...fillGaps(per,P('gapMax')*1000));
+  if($('scenefill').checked)fills.push(...sceneFill(per));
   for(const r of per){actions.push(...r.acts);if(r.extra)actions.push(...r.extra)}
+  if($('cumfin').checked)for(const t of cumEv){const a=Math.round(t*1000+P('off')),b=a+5000;actions=actions.filter(x=>x.at<a||x.at>b);actions.push(...cumRandom(a,b));fills.push({a,b,n:0,cum:true})}
   if(!segs.length&&loadedActs)actions=loadedActs.slice(); // a saved script opened from the gallery
   actions.sort((a,b)=>a.at-b.at);
   actions=actions.filter((a,i)=>i===0||a.at>actions[i-1].at);
@@ -1915,7 +1951,7 @@ function recompute(){
   drawGraph();
 }
 Object.keys(S).forEach(k=>$('c_'+k).oninput=()=>{$('o_'+k).textContent=P(k)+S[k].u;if(k!=='span')recompute();else drawGraph()});
-['invert','full','fillgaps'].forEach(i=>$(i).onchange=recompute);
+['invert','full','fillgaps','scenefill','cumfin'].forEach(i=>$(i).onchange=recompute);
 function posAt(ms){
   if(!actions.length||ms<actions[0].at||ms>actions[actions.length-1].at)return null;
   let a=0,b=actions.length-1;while(b-a>1){const m=(a+b)>>1;if(actions[m].at<=ms)a=m;else b=m}
@@ -1934,7 +1970,7 @@ function drawGraph(){
   for(const p of [0,50,100]){c.beginPath();c.moveTo(0,Yp(p));c.lineTo(W,Yp(p));c.stroke()}
   c.strokeStyle='rgba(140,150,160,.7)';c.lineWidth=1.25;
   for(const s of shown){c.beginPath();let on=false;for(const [t,p] of s){if(t<a-50||t>b+50){on=false;continue}on?c.lineTo(X(t),Yp(p)):c.moveTo(X(t),Yp(p));on=true}c.stroke()}
-  c.fillStyle='rgba(46,158,104,.16)';for(const f of fills){if(f.b<a||f.a>b)continue;c.fillRect(X(f.a),0,X(f.b)-X(f.a),H)}
+  for(const f of fills){if(f.b<a||f.a>b)continue;c.fillStyle=f.cum?'rgba(240,240,255,.22)':f.scene?'rgba(80,140,230,.16)':'rgba(46,158,104,.16)';c.fillRect(X(f.a),0,X(f.b)-X(f.a),H)}
   c.strokeStyle='#2e9e68';c.fillStyle='#2e9e68';c.lineWidth=2;c.beginPath();let st=false;
   for(const q of actions){if(q.at<a-2000||q.at>b+2000)continue;st?c.lineTo(X(q.at),Yp(q.pos)):c.moveTo(X(q.at),Yp(q.pos));st=true}
   c.stroke();
