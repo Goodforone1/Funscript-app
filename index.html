@@ -580,13 +580,10 @@ function drawOv(){
   if(mode==='depth'&&axis){
     const b=baseNow(),bx=b.x*W,by=b.y*H,tx=(b.x+axis.tx-axis.bx)*W,ty=(b.y+axis.ty-axis.by)*H,L=Math.hypot(tx-bx,ty-by)||1,nx=-(ty-by)/L,ny=(tx-bx)/L;
     const P=u=>({x:bx+(tx-bx)*u+nx*bp(u)*L,y:by+(ty-by)*u+ny*bp(u)*L}),PF=F=>P(arcU(F));
-    // the shaft's outline: each edge where it was read, the measured width where it's hidden; rounded at the tip; base to tip length unchanged
-    const kx=W/vid.videoWidth,gw=shaftW().w*kx/2,live=(analyzing||preview)&&shProf&&Math.abs(shProf.t-vid.currentTime)<1.5;
-    const half=(u,sg)=>{let v=gw;if(live){const NB=shProf.NB,a=sg>0?shProf.r:shProf.l,x=cl(u*NB-.5,0,NB-1),i=Math.floor(x),f=x-i;v=(a[i]*(1-f)+a[Math.min(NB-1,i+1)]*f)*kx}
-      const cap=Math.min(.35,v*1.1/L);if(u>1-cap){const z=(u-(1-cap))/cap;v*=Math.sqrt(Math.max(0,1-z*z))}return v};
-    const side=sg=>{const o=[];for(let i=0;i<=40;i++){const u=i/40,q=P(u),dp=bend*4*(1-2*u),tl=Math.hypot(1,dp),qx=(nx-dp*(tx-bx)/L)/tl,qy=(ny-dp*(ty-by)/L)/tl,v=half(u,sg);o.push([q.x+qx*v*sg,q.y+qy*v*sg])}return o};
+    // the shaft as a rectangle: base to tip, as wide as its girth (follows the curve when that's on)
+    const gw=shaftW().w*W/vid.videoWidth/2,side=sg=>{const o=[];for(let i=0;i<=24;i++){const u=i/24,q=P(u),dp=bend*4*(1-2*u),tl=Math.hypot(1,dp),qx=(nx-dp*(tx-bx)/L)/tl,qy=(ny-dp*(ty-by)/L)/tl;o.push([q.x+qx*gw*sg,q.y+qy*gw*sg])}return o};
     const A=side(1),Bq=side(-1).reverse();c.beginPath();c.moveTo(A[0][0],A[0][1]);for(const [x,y] of [...A,...Bq])c.lineTo(x,y);c.closePath();
-    c.fillStyle='rgba(111,179,210,.16)';c.fill();c.strokeStyle='#6fb3d2';c.lineWidth=2*d;c.lineJoin='round';c.stroke();
+    c.fillStyle='rgba(111,179,210,.18)';c.fill();c.strokeStyle='#6fb3d2';c.lineWidth=2*d;c.stroke();
     c.setLineDash([4*d,4*d]);c.lineWidth=1*d;c.beginPath();c.moveTo(bx,by);for(let i=1;i<=24;i++){const q=P(i/24);c.lineTo(q.x,q.y)}c.stroke();c.setLineDash([]);
     c.lineWidth=2*d;
     c.fillStyle='#6fb3d2';c.font=`600 ${12*d}px Inter,sans-serif`;
@@ -850,7 +847,6 @@ function depthStep(){
   if(baseIn&&fN%2===0&&$('rot').checked)shaftTurn();
   if(genLeash&&!trkB.virt&&Math.abs(vid.currentTime-genLeash.t)<1.2){const g=genLeash,b=basePx(),m=Math.max(g.w,g.h)*.15,x=cl(b.x,g.x-m,g.x+g.w+m),y=cl(b.y,g.y-m,g.y+g.h+m);
     if(x!==b.x||y!==b.y){trkB.ox+=(x-b.x)*.5;trkB.oy+=(y-b.y)*.5}} // the base can't leave the genitals the AI last saw
-  if(fN%3===0)shaftProfile();
   if(fN%15===0&&!trkB.virt)lastBase=basePx();
   if(baseIn&&!trkB.virt&&(fN%2===1||(trks.h&&src==='h'))){let cf=null;for(const k of [trks.m,trks.v,trks.h]){if(!k)continue;const a=along(k);if(touching(k,a))cf=Math.min(cf==null?9:cf,a.f)}shapeStep(cf)}
   stillPin(); // camera hasn't moved: the base goes back exactly where it was
@@ -988,7 +984,10 @@ function coverStart(nearU,win=.12,minLen=.08){ // going up from the base, where 
 }
 function occOf(S,bL,bR){ // covered: both edges gone, or both replaced by texture running every which way (fingers, palm)
   const cb=sideBase.cL,cr=sideBase.cR;
-  return Array.from(S.side,(v,i)=>bL[i]>0&&bR[i]>0&&((S.sL[i]<.5*bL[i]&&S.sR[i]<.5*bR[i])||(cb&&cb[i]>.75&&cr[i]>.75&&S.cL[i]<.62&&S.cR[i]<.62)))}
+  return Array.from(S.side,(v,i)=>{if(!(bL[i]>0&&bR[i]>0))return false;
+    const weak=S.sL[i]<.5*bL[i]&&S.sR[i]<.5*bR[i],aligned=S.cL[i]>.74&&S.cR[i]>.74,gone=S.sL[i]<.2*bL[i]&&S.sR[i]<.2*bR[i];
+    if(weak&&aligned&&!gone){if(S.sL[i]>0)bL[i]=bL[i]*.9+S.sL[i]*.1;if(S.sR[i]>0)bR[i]=bR[i]*.9+S.sR[i]*.1;return false} // faint but clearly the shaft's own edges: still visible (and the reference was too high)
+    return weak||(cb&&cb[i]>.75&&cr[i]>.75&&S.cL[i]<.62&&S.cR[i]<.62)})}
 function coverRuns(){
   const S=lastScan;if(!S||!sideBase||sideBase.N!==S.N)return [];const bL=sideBase.L,bR=sideBase.R,out=[];
   const occ=occOf(S,bL,bR);
@@ -1072,11 +1071,14 @@ function shaftTurn(){
 function autoEntry(){
   const r=coverRuns().filter(q=>q.toEnd&&q.a>.05&&q.b-q.a>=.08).sort((p,q)=>p.a-q.a)[0],prev=insSeen.length?insSeen[insSeen.length-1]:null;
   insSeen.push(r&&(prev==null||Math.abs(r.a-prev)<.3)?r.a:null);if(insSeen.length>8)insSeen.shift();
-  const v=insSeen.filter(x=>x!=null),again=r&&!trks.v&&entryLast&&fN-entryLast.fN<90&&Math.abs(r.a-entryLast.u)<.3; // just lost it: take it straight back
-  if(!again&&(!r||v.length<5||Math.max(...v)-Math.min(...v)<.06))return;insSeen=[];
-  if(trks.h&&trks.h.ok&&Math.abs(along(trks.h).u-r.a)<.35)return; // that's the hand it's already following, reaching the tip
+  const v=insSeen.filter(x=>x!=null),again=r&&!trks.v&&!(trks.h&&trks.h.ok)&&entryLast&&fN-entryLast.fN<90&&Math.abs(r.a-entryLast.u)<.3; // just lost it: take it straight back
+  if(!again&&(!r||v.length<5||Math.max(...v)-Math.min(...v)<.06))return;
+  if(trks.h&&trks.h.ok&&(r.b-r.a<.3||v.length<8)&&Math.abs(along(trks.h).u-r.a)<.35)return; // the hand it's already following reaching the tip — unless the end stays swallowed the whole time (that's her)
+  insSeen=[];
+  if(trks.h&&trks.h.auto&&Math.abs(along(trks.h).u-(r.a+.05))<.3)trks.h=null; // what was taken for a hand is her: it swallows the whole end
   const vw=vid.videoWidth,vh=vid.videoHeight,b=basePx(),dx=(axis.tx-axis.bx)*vw,dy=(axis.ty-axis.by)*vh,{w}=shaftW(),x=b.x+dx*r.a,y=b.y+dy*r.a,z=Math.max(w*2.5,20);
-  if(motionIn({x:x-z,y:y-z,w:2*z,h:2*z})<1.3)return; // the edge has to be where things move, not just the shaft curving out of view
+  if(!again&&motionIn({x:x-z,y:y-z,w:2*z,h:2*z})<1.3)return; // the edge has to be where things move, not just the shaft curving out of view
+  if(!again){const u2=Math.min(r.b,r.a+.2),x2=b.x+dx*u2,y2=b.y+dy*u2;if(motionIn({x:x2-z/2,y:y2-z/2,w:z,h:z})<1.1)return} // and what covers it has to be moving too (her body, a head) — not a still stretch that only looks covered
   entryFix={cls:-1,s:1,x:x-z/2,y:y-z/2,w:z,h:z,kind:classifyAt(x,y,dx,dy)}}
 function classifyAt(x,y,dx,dy){ // what is around the spot where it goes in, from the AI's latest look
   const L=Math.hypot(dx,dy)||1,near=(q,k)=>Math.hypot(q.x+q.w/2-x,q.y+q.h/2-y)<Math.max(q.w,q.h)*k+L*.2;let best=null,bs=1e9;
@@ -1174,10 +1176,10 @@ function gmc(){
   let cut=false;
   if(gPrev){
     // how different is the whole picture after lining it up? a sudden big jump = a cut
-    let e=0,n=0;const M=new Float32Array(GW*GH),R2=10;
-    for(let y=R2;y<GH-R2;y++){const a=y*GW,b=(y+by)*GW+bx;for(let x=R2;x<GW-R2;x++){const v=Math.abs(gPrev[a+x]-g[b+x]);M[a+x]=v;e+=v;n++}}
+    let e=0,n=0,big=0;const M=new Float32Array(GW*GH),R2=10;
+    for(let y=R2;y<GH-R2;y++){const a=y*GW,b=(y+by)*GW+bx;for(let x=R2;x<GW-R2;x++){const v=Math.abs(gPrev[a+x]-g[b+x]);M[a+x]=v;e+=v;n++;if(v>30)big++}}
     e/=n||1;
-    if(eAvg>0&&e>Math.max(4*eAvg,25)){cut=true;motion=null}
+    if(eAvg>0&&e>Math.max(4*eAvg,25)&&big>n*.6){cut=true;motion=null} // a real cut changes most of the picture; her body moving in close changes only part of it
     else{eAvg=eAvg?eAvg*.9+e*.1:e;
       if(!motion||motion.length!==M.length)motion=M;else for(let i=0;i<M.length;i++)motion[i]=motion[i]*.7+M[i]*.3;
       let m=0;for(const v of motion)m+=v;mMean=m/motion.length}
@@ -1480,10 +1482,10 @@ function rescaleDepth(){ // every depth reading re-measured against the longest 
 function bestRatio(){if(ratios.length<3)return null;const r=[...ratios].sort((a,b)=>a-b);return r[Math.min(r.length-1,Math.floor(r.length*.97))]} // the longest it has been seen (minus the odd stray box)
 function curR(){if(!anchor||!trkB)return null;const vw=vid.videoWidth,vh=vid.videoHeight;return Math.hypot((axis.tx-axis.bx)*vw,(axis.ty-axis.by)*vh)/(anchor.short*curS)}
 
-function lenFor(g,face){ // full length from the width, even when part is hidden (mouth, hand, frame edge)
+function lenFor(g,face,ds){ // full length from the width, even when part is hidden (mouth, hand, frame edge)
   const sh=Math.min(g.w,g.h),vis=Math.max(g.w,g.h)/sh,R=bestRatio();
   if(R)return {len:R*sh,how:`learned from ${ratios.length} clear view${ratios.length===1?'':'s'}`};
-  const covered=atEdge(g)||(face&&(m=>m.x>g.x-g.w*.3&&m.x<g.x+g.w*1.3&&m.y>g.y-g.h*.3&&m.y<g.y+g.h*1.3)(mouthPt(face)));
+  const covered=atEdge(g)||(face&&(m=>m.x>g.x-g.w*.3&&m.x<g.x+g.w*1.3&&m.y>g.y-g.h*.3&&m.y<g.y+g.h*1.3)(mouthPt(face)))||(ds||[]).some(q=>(ENTRY.includes(q.cls)||BEHIND.includes(q.cls))&&q.x<g.x+g.w*1.3&&q.x+q.w>g.x-g.w*.3&&q.y<g.y+g.h*1.3&&q.y+q.h>g.y-g.h*.3); // her right at it: it's going in
   return covered&&vis<LEN_PRIOR?{len:LEN_PRIOR*sh,how:'estimated, part is hidden'}:{len:vis*sh,how:'from this view'};
 }
 function setAnchor(ds){ // remember girth and length so the line can be rebuilt at any zoom
@@ -1498,7 +1500,7 @@ $('af').onclick=async()=>{
   const g=pickGen(ds);
   if(!g){setStatus('No genitals found in this frame. Try a clearer frame, or mark the base and tip by hand.');drawOv();return}
   const vw=vid.videoWidth,f=nearFace(g,ds,Math.max(g.w,g.h)*2.5);
-  const LF=lenFor(g,f),Lf=lineFrom(g,f,LF.len,null,ds);memorize(g,Lf);
+  const LF=lenFor(g,f,ds),Lf=lineFrom(g,f,LF.len,null,ds);memorize(g,Lf);
   axis=toNorm(Lf);axisNew=true;
   const N=b=>({x:b.x/vw,y:b.y/vid.videoHeight,w:b.w/vw,h:b.h/vid.videoHeight});
   if(f&&atShaft(f,{bx:axis.bx*vw,by:axis.by*vid.videoHeight,tx:axis.tx*vw,ty:axis.ty*vid.videoHeight})){boxes.m=N(faceBox(f));boxes.f=N(f)}else{boxes.m=null;boxes.f=null}
@@ -1601,7 +1603,7 @@ async function autoScan(){
   const D=vid.duration,st=D<=120?.5:D<=600?1:2,smp=[];let hits=0;
   // 1. look through the video
   for(let t=Math.min(.2,D/2);t<D&&!scan.stop;t+=st){
-    await seekTo(t);const ds=await detectAll(true);noteRatio(ds);const g=pickGen(ds);if(g){hits++;memorize(g,lineFrom(g,nearFace(g,ds,Math.max(g.w,g.h)*2),lenFor(g,null).len,null,ds))}
+    await seekTo(t);const ds=await detectAll(true);noteRatio(ds);const g=pickGen(ds);if(g){hits++;memorize(g,lineFrom(g,nearFace(g,ds,Math.max(g.w,g.h)*2),lenFor(g,null,ds).len,null,ds))}
     smp.push({t,g,ds});dets=ds;drawOv();$('pfill').style.width=(t/D*100)+'%';
     setStatus(`Scanning… <b>${fmt(t)}</b> of ${fmt(D)} · genitals seen in ${hits} frames`);
   }
