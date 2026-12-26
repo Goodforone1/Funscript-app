@@ -681,10 +681,17 @@ function mkTrk(b){
 function startFollow(){trk=mkTrk(roi)}
 // ---------- dot mode: find where the movement is, put a dot there, follow how it moves ----------
 let dot=null;
-function dotReset(){const vw=vid.videoWidth,vh=vid.videoHeight;dot={x:null,y:null,P:Math.round(Math.min(vw,vh)*.14),heat:null,prev:null,win:null,cxx:1e-3,cxy:0,cyy:1e-3,ax:{x:0,y:1},sig:0,spd:0,hints:[],hintT:-9,busy:false,cand:null,candN:0,n:0,on:false,kind:null}}
+function dotReset(){const vw=vid.videoWidth,vh=vid.videoHeight;dot={x:null,y:null,P:Math.round(Math.min(vw,vh)*.14),heat:null,prev:null,win:null,cxx:1e-3,cxy:0,cyy:1e-3,lens:[],flip:1,how:'',ax:{x:0,y:1},sig:0,spd:0,hints:[],hintT:-9,busy:false,cand:null,candN:0,n:0,on:false,kind:null}}
 function dotHint(t){ // the AI looks every second; genitals, a vagina/anus/bottom or a face near the dot mean that's the action
-  if(!dot||dot.busy||t-dot.hintT<1||!$('useai').checked||!det)return;dot.busy=true;dot.hintT=t;
-  detectAll(false).then(ds=>{if(dot){dot.hints=ds.filter(q=>isGen(q)||ENTRY.includes(q.cls)||BEHIND.includes(q.cls)||FACE.includes(q.cls)).map(q=>({x:q.x,y:q.y,w:q.w,h:q.h,cls:q.cls,t}));dot.busy=false}}).catch(()=>{if(dot)dot.busy=false})}
+  if(!dot||dot.busy||t-dot.hintT<1||!$('useai').checked||!det)return;dot.busy=true;dot.hintT=t;const sig0=dot.sig,D0=dot;
+  detectAll(false).then(ds=>{if(dot===D0&&dot.x!=null){const g=ds.filter(isGen).sort((p,q)=>Math.hypot(p.x+p.w/2-dot.x,p.y+p.h/2-dot.y)-Math.hypot(q.x+q.w/2-dot.x,q.y+q.h/2-dot.y))[0];
+    if(g&&Math.hypot(g.x+g.w/2-dot.x,g.y+g.h/2-dot.y)<Math.max(g.w,g.h)*1.5+dot.P){dot.lens.push({L:Math.max(g.w,g.h),sig:sig0,gx:g.x+g.w/2,gy:g.y+g.h/2});if(dot.lens.length>24)dot.lens.shift();dotDecide()}}
+    if(dot){dot.hints=ds.filter(q=>isGen(q)||ENTRY.includes(q.cls)||BEHIND.includes(q.cls)||FACE.includes(q.cls)).map(q=>({x:q.x,y:q.y,w:q.w,h:q.h,cls:q.cls,t}));dot.busy=false}}).catch(()=>{if(dot)dot.busy=false})}
+function dotDecide(){ // which way is "in": the way the dick gets shorter
+  const S=dot.lens;
+  if(S.length>=6){let ml=0,ms=0;for(const q of S){ml+=q.L;ms+=q.sig}ml/=S.length;ms/=S.length;let a=0,b=0,c=0;for(const q of S){a+=(q.L-ml)*(q.sig-ms);b+=(q.L-ml)**2;c+=(q.sig-ms)**2}
+    const r=b>0&&c>0?a/Math.sqrt(b*c):0;if(Math.abs(r)>.35){dot.flip=r<0?1:-1;dot.how='length';return}} // seen shorter whenever it moves this way: that way is in
+  const q=S[S.length-1],proj=(q.gx-dot.x)*dot.ax.x+(q.gy-dot.y)*dot.ax.y;if(Math.abs(proj)>dot.P*.2){dot.flip=proj>0?1:-1;dot.how='side'}} // otherwise: moving towards the rest of the dick (its base) makes it shorter
 function dotWeight(x,y){ // how much the AI says "this is where it happens"
   let w=1;const t=vid.currentTime;for(const q of dot.hints){if(t-q.t>4)continue;const m=Math.max(q.w,q.h)*.35;if(x>q.x-m&&x<q.x+q.w+m&&y>q.y-m&&y<q.y+q.h+m)w=Math.max(w,isGen(q)||ENTRY.includes(q.cls)?2:BEHIND.includes(q.cls)?1.7:1.5)}return w}
 function dotBest(){ // the strongest steady movement in the picture (box-summed), weighted by the AI's hints, edges played down
@@ -1877,6 +1884,7 @@ function finish(lostAt){setTimeout(()=>{if(!analyzing&&rescaleDepth()>0)recomput
 }
 function finishDone(){if(doneCb){const c=doneCb;doneCb=null;c()}}
 function addSeg(s){
+  if(mode==='dot'&&dot&&s[0].d==null&&dot.flip<0&&!s.flipped){for(const x of s)x.y=-x.y;s.flipped=true} // "in" turned out to be the other way (the dick got shorter moving up)
   const a=s[0].t,b=s[s.length-1].t,out=[];
   for(const g of segs){
     const L=g.filter(p=>p.t<a),R=g.filter(p=>p.t>b);
