@@ -97,13 +97,13 @@ details[open]{display:grid;gap:10px}
       <button id="scan" class="pri big">AI scan</button>
       <button id="stop" disabled>Stop</button>
     </div>
-    <p class="hint">Finds the genitals and where the movement is, tracks every scene, then goes back and fixes earlier parts. Everything runs on your device.</p>
+    <p class="hint">Finds where the sex is happening (the strongest steady movement, helped by the AI), puts a dot there and follows how it moves, start to finish. Everything runs on your device.</p>
     <details id="adv">
       <summary>Manual tools</summary>
-      <p class="hint">Drag on the video to draw a box. Use these only if the AI scan missed a part.</p>
-      <div class="row">
+      <p class="hint">Settings for how the dot's movement becomes strokes.</p>
+      <div class="row" hidden>
         <label class="time" for="mode">Mode</label>
-        <select id="mode"><option value="depth" selected>Depth along a marked length</option><option value="follow">Box follows the target</option><option value="fixed">Fixed box</option></select>
+        <select id="mode"><option value="dot" selected>Dot on the action (automatic)</option><option value="depth">Depth along a marked length (old)</option><option value="follow">Box follows the target</option><option value="fixed">Fixed box</option></select>
         <button id="mark">Mark base and tip</button>
       </div>
       <div class="row" id="boxrow">
@@ -122,7 +122,7 @@ details[open]{display:grid;gap:10px}
       <div class="opts">
         <input type="checkbox" id="curve" hidden>
         <label><input type="checkbox" id="rot" checked> Line turns with the angle</label>
-        <label><input type="checkbox" id="useai" checked> AI keeps the line on target</label>
+        <label><input type="checkbox" id="useai" checked> AI helps find where the sex is</label>
         <input type="checkbox" id="headfb" hidden>
       </div>
       <p class="hint" id="modehint"></p>
@@ -552,6 +552,13 @@ const mfill=document.getElementById('mfill');function setMeter(p){mfill.style.he
 function drawOv(){
   const c=ov.getContext('2d'),W=ov.width,H=ov.height,d=devicePixelRatio||1;c.clearRect(0,0,W,H);
   c.lineWidth=2*d;
+  if(mode==='dot'){
+    if(dot&&dot.x!=null){const k=W/vid.videoWidth,x=dot.x*k,y=dot.y*k,a=dot.ax,len=dot.P*k*.7,on=dot.on;
+      c.strokeStyle='rgba(255,255,255,.75)';c.lineWidth=2*d;c.beginPath();c.moveTo(x-a.x*len,y-a.y*len);c.lineTo(x+a.x*len,y+a.y*len);c.stroke();
+      c.fillStyle=on?'#e3120b':'rgba(227,18,11,.55)';c.beginPath();c.arc(x,y,(on?8:6)*d,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=2*d;c.stroke();
+      if(analyzing&&dot.on&&dot.live!=null)setMeter(dot.live);
+      if(dot.kind){c.fillStyle='#fff';c.font=`600 ${12*d}px Inter,sans-serif`;c.fillText(dot.kind,x+12*d,y-10*d)}}
+    return}
   if(mode!=='depth'){
     const r=drag&&drag.cur||roi;
     c.fillStyle='rgba(0,0,0,.35)';c.fillRect(0,0,W,H);
@@ -625,7 +632,7 @@ $('seek').oninput=e=>{if(vid.duration)vid.currentTime=e.target.value/1000*vid.du
 function tick(){
   const t=vid.currentTime||0,D=vid.duration||0;
   if(D){$('seek').value=t/D*1000;$('tlabel').textContent=fmt(t)+' / '+fmt(D)}
-  if(!((analyzing||preview)&&mode==='depth'&&liveD!=null)){const p=posAt(t*1000);setMeter(p==null?0:p)} // live: the dot drives the bar
+  if(!((analyzing||preview)&&mode==='depth'&&liveD!=null)&&!(analyzing&&mode==='dot')){const p=posAt(t*1000);setMeter(p==null?0:p)} // live: the dot drives the bar
   drawGraph();requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
@@ -672,6 +679,55 @@ function mkTrk(b){
   return {vw,vh,rw,rh,s,tw,th,M:24,cx:(b.x+b.w/2)*vw,cy:(b.y+b.h/2)*vh,T,T0:T.slice(),avg:0,n:0,vx:0,vy:0};
 }
 function startFollow(){trk=mkTrk(roi)}
+// ---------- dot mode: find where the movement is, put a dot there, follow how it moves ----------
+let dot=null;
+function dotReset(){const vw=vid.videoWidth,vh=vid.videoHeight;dot={x:null,y:null,P:Math.round(Math.min(vw,vh)*.14),heat:null,prev:null,win:null,cxx:1e-3,cxy:0,cyy:1e-3,ax:{x:0,y:1},sig:0,spd:0,hints:[],hintT:-9,busy:false,cand:null,candN:0,n:0,on:false,kind:null}}
+function dotHint(t){ // the AI looks every second; genitals, a vagina/anus/bottom or a face near the dot mean that's the action
+  if(!dot||dot.busy||t-dot.hintT<1||!$('useai').checked||!det)return;dot.busy=true;dot.hintT=t;
+  detectAll(false).then(ds=>{if(dot){dot.hints=ds.filter(q=>isGen(q)||ENTRY.includes(q.cls)||BEHIND.includes(q.cls)||FACE.includes(q.cls)).map(q=>({x:q.x,y:q.y,w:q.w,h:q.h,cls:q.cls,t}));dot.busy=false}}).catch(()=>{if(dot)dot.busy=false})}
+function dotWeight(x,y){ // how much the AI says "this is where it happens"
+  let w=1;const t=vid.currentTime;for(const q of dot.hints){if(t-q.t>4)continue;const m=Math.max(q.w,q.h)*.35;if(x>q.x-m&&x<q.x+q.w+m&&y>q.y-m&&y<q.y+q.h+m)w=Math.max(w,isGen(q)||ENTRY.includes(q.cls)?2:BEHIND.includes(q.cls)?1.7:1.5)}return w}
+function dotBest(){ // the strongest steady movement in the picture (box-summed), weighted by the AI's hints, edges played down
+  const H=dot.heat,GH=H.length/GW,vw=vid.videoWidth,vh=vid.videoHeight,bs=Math.max(2,Math.round(GW*.06)),I=new Float64Array((GW+1)*(GH+1));
+  for(let y=0;y<GH;y++){let r=0;for(let x=0;x<GW;x++){r+=H[y*GW+x];I[(y+1)*(GW+1)+x+1]=I[y*(GW+1)+x+1]+r}}
+  let best=null;for(let y=bs;y<GH-bs;y++)for(let x=bs;x<GW-bs;x++){const s0=I[(y+bs)*(GW+1)+x+bs]-I[(y-bs)*(GW+1)+x+bs]-I[(y+bs)*(GW+1)+x-bs]+I[(y-bs)*(GW+1)+x-bs];
+    const px=(x+.5)*vw/GW,py=(y+.5)*vh/GH,edge=Math.min(x,y,GW-1-x,GH-1-y)<GW*.05?.5:1,sc=s0*edge*dotWeight(px,py);if(!best||sc>best.s)best={x:px,y:py,s:sc}}
+  return best}
+function dotHeatAt(px,py){const H=dot.heat,GH=H.length/GW,vw=vid.videoWidth,vh=vid.videoHeight,bs=Math.max(2,Math.round(GW*.06)),cx=Math.round(px/vw*GW),cy=Math.round(py/vh*GH);let s=0;
+  for(let y=Math.max(0,cy-bs);y<Math.min(GH,cy+bs);y++)for(let x=Math.max(0,cx-bs);x<Math.min(GW,cx+bs);x++)s+=H[y*GW+x];return s*dotWeight(px,py)}
+function dotStep(g){
+  if(!motion||!dot)return null;const vw=vid.videoWidth,vh=vid.videoHeight;
+  if(!dot.heat||dot.heat.length!==motion.length)dot.heat=new Float32Array(motion.length);
+  const H=dot.heat;for(let i=0;i<H.length;i++)H[i]=H[i]*.94+motion[i]*.06;dot.n++;
+  // where to put the dot (and move it if the action clearly moved somewhere else)
+  if(dot.x==null){if(dot.n<12)return null;const b=dotBest();if(!b||b.s<=0)return null;dot.x=b.x;dot.y=b.y;dot.prev=null}
+  else if(dot.n%10===0){const b=dotBest();if(b&&Math.hypot(b.x-dot.x,b.y-dot.y)>dot.P*.8&&b.s>dotHeatAt(dot.x,dot.y)*1.6){if(dot.cand&&Math.hypot(b.x-dot.cand.x,b.y-dot.cand.y)<dot.P*.8)dot.candN++;else{dot.cand=b;dot.candN=1}
+      if(dot.candN>=3){dot.x=b.x;dot.y=b.y;dot.prev=null;dot.cand=null;dot.sig=0}}else{dot.cand=null;dot.candN=0}}
+  // drift with the action: pull towards the middle of the movement nearby
+  {const GH=H.length/GW,cx=dot.x/vw*GW,cy=dot.y/vh*GH,r=dot.P/vw*GW;let sx_=0,sy_=0,sw=0;for(let y=Math.max(0,Math.floor(cy-r));y<Math.min(GH,Math.ceil(cy+r));y++)for(let x=Math.max(0,Math.floor(cx-r));x<Math.min(GW,Math.ceil(cx+r));x++){const w=H[y*GW+x];sx_+=w*x;sy_+=w*y;sw+=w}
+    if(sw>0){const nx=(sx_/sw+.5)*vw/GW,ny=(sy_/sw+.5)*vh/GH;dot.x+=(nx-dot.x)*.04;dot.y+=(ny-dot.y)*.04}}
+  // how the content at the dot moved since last frame (camera movement taken out)
+  const P=dot.P,R=Math.round(P*.4),half=P/2+R,x0=Math.round(cl(dot.x-half,0,vw-2*half)),y0=Math.round(cl(dot.y-half,0,vh-2*half)),ws=Math.round(2*half),ow=48,sc_=ow/ws,r=Math.max(2,Math.round(R*sc_));
+  const cur_=crop(x0,y0,ws,ws,ow,ow);let vx=0,vy=0,ok=false;
+  if(dot.prev&&dot.win&&Math.abs(dot.win.x-x0)<3&&Math.abs(dot.win.y-y0)<3){const a=dot.prev,b=cur_;let best=1e30,bx=0,by=0,z=0;const cost=new Map();
+    for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){let s2=0;for(let y=r;y<ow-r;y+=2){const ra=y*ow,rb=(y+dy)*ow+dx;for(let x=r;x<ow-r;x+=2){const v=a[ra+x]-b[rb+x];s2+=v<0?-v:v}}
+      cost.set(dx+','+dy,s2);if(!dx&&!dy)z=s2;if(s2<best){best=s2;bx=dx;by=dy}}
+    const sub=(l,c,rr)=>{const den=l-2*c+rr;return den>0?.5*(l-rr)/den:0},C=(dx,dy)=>cost.get(dx+','+dy);
+    let fx=bx,fy=by;if(Math.abs(bx)<r&&Math.abs(by)<r){fx+=sub(C(bx-1,by),best,C(bx+1,by));fy+=sub(C(bx,by-1),best,C(bx,by+1))}
+    if(best<z*.97){vx=fx/sc_-g.dx;vy=fy/sc_-g.dy;ok=true}}
+  dot.prev=cur_;if(!dot.win||Math.abs(dot.win.x-x0)>=3||Math.abs(dot.win.y-y0)>=3)dot.win={x:x0,y:y0};
+  // the direction it goes back and forth in, and how far along it it is
+  const al=.03;dot.cxx=dot.cxx*(1-al)+vx*vx*al;dot.cxy=dot.cxy*(1-al)+vx*vy*al;dot.cyy=dot.cyy*(1-al)+vy*vy*al;
+  {const a=dot.cxx,b=dot.cxy,c2=dot.cyy,th=.5*Math.atan2(2*b,a-c2);let ex=Math.cos(th),ey=Math.sin(th);if(ey<-.2||(Math.abs(ey)<=.2&&ex<0)){ex=-ex;ey=-ey}dot.ax={x:ex,y:ey}} // pointing down (into the frame bottom) = in
+  const v=vx*dot.ax.x+vy*dot.ax.y;dot.sig=dot.sig*.998+v;dot.spd=dot.spd*.92+Math.abs(v)*.08;
+  (dot.hist=dot.hist||[]).push(dot.sig);if(dot.hist.length>90)dot.hist.shift();{const lo=Math.min(...dot.hist),hi=Math.max(...dot.hist);dot.live=hi-lo>1?100*(1-(dot.sig-lo)/(hi-lo)):null} // for the level bar: where it is within the last 3 s of strokes
+  // is anything actually happening here?
+  const lively=dot.spd>P*.004,aiOK=!$('useai').checked||!dot.hints.length?true:dot.hints.some(q=>vid.currentTime-q.t<4&&Math.hypot(q.x+q.w/2-dot.x,q.y+q.h/2-dot.y)<Math.max(q.w,q.h)*.9+P);
+  const near=dot.hints.filter(q=>vid.currentTime-q.t<4).sort((p,q)=>Math.hypot(p.x+p.w/2-dot.x,p.y+p.h/2-dot.y)-Math.hypot(q.x+q.w/2-dot.x,q.y+q.h/2-dot.y))[0];
+  dot.kind=near?(FACE.includes(near.cls)?'Oral':near.cls===6?'Anal':near.cls===2?'From behind':near.cls===4?'Vaginal':'Genitals'):null;
+  dot.on=lively&&aiOK&&ok;
+  if(!lively||!aiOK)return null;
+  return dot.sig}
 function followStep(){
   if(!trkStep(trk))return null;
   roi={x:(trk.cx-trk.rw/2)/trk.vw,y:(trk.cy-trk.rh/2)/trk.vh,w:roi.w,h:roi.h};
@@ -1643,7 +1699,7 @@ async function autoScan(){
     !scenes.length?'Auto-scan found no scenes with visible genitals. Try marking by hand.':
     `AI scan done: <b>${done}</b> scene${done===1?'':'s'} tracked (${fmt(covered)} of video), then earlier parts fixed with what was learned. Only moments with a mouth or hand touching were written. Check the graph, then save or download.`);
 }
-$('scan').onclick=autoScan;
+$('scan').onclick=()=>{if($('mode').value==='dot'){vid.currentTime=0;startAnalyze()}else autoScan()};
 // ---------- fix earlier parts with what was learned later ----------
 // set up from one AI look; if the genitals are cut off by the frame (zoomed in), place the line back from the mouth
 function setupFrom(ds,R){
@@ -1694,10 +1750,10 @@ async function refine(auto){
 }
 $('refine').onclick=()=>refine(false);
 let rvfc=null,lastT=-1,mode='depth',preview=false;
-const hints={depth:'1. Tap "Mark base and tip", then tap the base and the tip. 2. Drag around the face (Face circle), and draw a Hand box if a hand is involved. 3. Analyze. The mouth is used whenever it is on the line; the hand only when the mouth is not. Position = how much of the length is covered.',
+const hints={dot:'No marking needed: tap AI scan (or Analyze). A red dot sits where the movement is; the line through it shows the direction it is moving. Tick Invert if in and out come out reversed.',depth:'1. Tap "Mark base and tip", then tap the base and the tip. 2. Drag around the face (Face circle), and draw a Hand box if a hand is involved. 3. Analyze. The mouth is used whenever it is on the line; the hand only when the mouth is not. Position = how much of the length is covered.',
  follow:'Drag a box around the part that moves. The box follows it; tracking stops at scene cuts so you can redraw.',
  fixed:'Drag a box around the area of motion. The box stays put; best for a steady camera.'};
-function setMode(){mode=$('mode').value;$('mark').hidden=mode!=='depth';$('boxrow').hidden=mode!=='depth';$('airow').hidden=mode!=='depth';$('modehint').textContent=hints[mode];drawOv()}
+function setMode(){$('mode').value='dot';mode='dot';$('mark').hidden=true;$('boxrow').hidden=true;$('airow').hidden=true;$('rot').parentElement.hidden=true;if(mode!=='dot')dot=null;$('modehint').textContent=hints[mode];drawOv()}
 $('mode').onchange=setMode;setMode();
 $('mark').onclick=()=>{marking=1;setStatus('Tap the <b>base</b> on the video.')};
 function setPick(k){pick=k;$('pm').setAttribute('aria-pressed',k==='m');$('ph').setAttribute('aria-pressed',k==='h');$('pf').setAttribute('aria-pressed',k==='f');$('px').setAttribute('aria-pressed',k==='x')}
@@ -1739,6 +1795,7 @@ async function startAnalyze(until){
   analyzing=true;prev=null;lastT=-1;fix=null;
   cur={t0:vid.currentTime,samples:[],y:0,vis:0};
   if(mode==='follow')startFollow();
+  if(mode==='dot'){dotReset();gPrev=null;if($('useai').checked)try{await loadDet()}catch(e){}}
   if(mode==='depth'){startDepth();ho=null;hoStart=null;if(forceHead){state='search';trkB=null;trks={m:null,h:null};hoStart=forceHead;forceHead=null}}
   ['analyze','play','seek','clear','mode','mark','pm','px','ph','pf','rb','af','sw','scan','chg','refine'].forEach(i=>$(i).disabled=true);$('stop').disabled=false;
   vid.muted=true;vid.playbackRate=+$('rate').value;
@@ -1781,6 +1838,13 @@ function step(t){
       if((++idleN)%15===1)setStatus(`Tracking <b>${fmt(t)}</b> · waiting for a mouth or hand to touch…`);return;
     }
     cur.d=d;liveD=oneEuro(d,t,src);drawOv();
+  }else if(mode==='dot'){
+    const g=gmc();
+    if(g.cut){if(cur.samples.length>=6){addSeg(cur.samples);recompute()}cur.samples=[];dotReset();drawOv();setStatus(`Scene cut at <b>${fmt(t)}</b> · looking for the movement in the new shot…`);$('pfill').style.width=(t/vid.duration*100)+'%';return}
+    dotHint(t);const y=dotStep(g);drawOv();
+    if(y==null){if(cur.samples.length>=6){addSeg(cur.samples);recompute()}cur.samples=[];$('pfill').style.width=(t/vid.duration*100)+'%';
+      if((++idleN)%15===1)setStatus(`<b>${fmt(t)}</b> · ${dot&&dot.x!=null?'waiting for steady movement at the dot…':'looking for where the movement is…'}`);return}
+    cur.y=y;
   }else if(mode==='follow'){
     const y=followStep();
     if(y==null){finish(t);return}
@@ -1809,7 +1873,7 @@ function finish(lostAt){setTimeout(()=>{if(!analyzing&&rescaleDepth()>0)recomput
   const lost=lostAt!=null?` Lost the target at <b>${fmt(lostAt)}</b> (scene cut or the target left the box). Draw a new box and tap Analyze to continue.`:'';
   if(s.length<6){setStatus((lost||(mode==='depth'?'Done. Nothing more was in contact.':'Too few frames were tracked. Try a longer section.')));recompute();return}
   addSeg(s);recompute();
-  setStatus(`Tracked <b>${fmt(s[0].t)}–${fmt(s[s.length-1].t)}</b>.`+(lost||' Adjust the settings, or move the box and analyze another part.'));
+  setStatus(`Tracked <b>${fmt(s[0].t)}–${fmt(s[s.length-1].t)}</b>.`+(lost||(mode==='dot'?' Done. Save it, or adjust the settings below.':' Adjust the settings, or move the box and analyze another part.')));
 }
 function finishDone(){if(doneCb){const c=doneCb;doneCb=null;c()}}
 function addSeg(s){
