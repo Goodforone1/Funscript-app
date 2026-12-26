@@ -95,8 +95,10 @@ details[open]{display:grid;gap:10px}
     </div>
     <div class="row">
       <button id="scan" class="pri big">AI scan</button>
+      <button id="live" class="big">Live</button>
       <button id="stop" disabled>Stop</button>
     </div>
+    <p class="hint" id="livehint">Live: just watch. The script is made as the video plays and the Handy follows along (the app reads about 1.5 s ahead so the Handy stays in sync). Save it when it ends.</p>
     <p class="hint">Finds where the sex is happening (the strongest steady movement, helped by the AI) and follows how it moves, start to finish. Everything runs on your device.</p>
     <details id="adv">
       <summary>Manual tools</summary>
@@ -673,7 +675,7 @@ function match(a,b){
 let trk=null;
 function crop(x,y,w,h,ow,oh){
   if(sc.width!==ow||sc.height!==oh){sc.width=ow;sc.height=oh}
-  sx.drawImage(vid,x,y,w,h,0,0,ow,oh);
+  sx.drawImage(srcV||vid,x,y,w,h,0,0,ow,oh);
   const d=sx.getImageData(0,0,ow,oh).data,g=new Float32Array(ow*oh);
   for(let i=0;i<g.length;i++)g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
   return g;
@@ -687,7 +689,7 @@ function mkTrk(b){
 }
 function startFollow(){trk=mkTrk(roi)}
 // ---------- dot mode: find where the movement is, put a dot there, follow how it moves ----------
-let dot=null;
+let dot=null,srcV=null;
 function dotReset(){const vw=vid.videoWidth,vh=vid.videoHeight;dot={x:null,y:null,P:Math.round(Math.min(vw,vh)*.14),heat:null,prev:null,win:null,cxx:1e-3,cxy:0,cyy:1e-3,lens:[],flip:1,how:'',ax:{x:0,y:1},sig:0,spd:0,hints:[],hintT:-9,busy:false,cand:null,candN:0,n:0,on:false,kind:null}}
 function dotHint(t){ // the AI looks every second; genitals, a vagina/anus/bottom or a face near the dot mean that's the action
   if(!dot||dot.busy||t-dot.hintT<1||!$('useai').checked||!det)return;dot.busy=true;dot.hintT=t;const sig0=dot.sig,D0=dot;
@@ -700,7 +702,7 @@ function dotDecide(){ // which way is "in": the way the dick gets shorter
     const r=b>0&&c>0?a/Math.sqrt(b*c):0;if(Math.abs(r)>.35){dot.flip=r<0?1:-1;dot.how='length';return}} // seen shorter whenever it moves this way: that way is in
   const q=S[S.length-1],proj=(q.gx-dot.x)*dot.ax.x+(q.gy-dot.y)*dot.ax.y;if(Math.abs(proj)>dot.P*.2){dot.flip=proj>0?1:-1;dot.how='side'}} // otherwise: moving towards the rest of the dick (its base) makes it shorter
 function dotWeight(x,y){ // how much the AI says "this is where it happens"
-  let w=1;const t=vid.currentTime;for(const q of dot.hints){if(t-q.t>4)continue;const m=Math.max(q.w,q.h)*.35;if(x>q.x-m&&x<q.x+q.w+m&&y>q.y-m&&y<q.y+q.h+m)w=Math.max(w,isGen(q)||ENTRY.includes(q.cls)?2:BEHIND.includes(q.cls)?1.7:1.5)}return w}
+  let w=1;const t=(srcV||vid).currentTime;for(const q of dot.hints){if(t-q.t>4)continue;const m=Math.max(q.w,q.h)*.35;if(x>q.x-m&&x<q.x+q.w+m&&y>q.y-m&&y<q.y+q.h+m)w=Math.max(w,isGen(q)||ENTRY.includes(q.cls)?2:BEHIND.includes(q.cls)?1.7:1.5)}return w}
 function dotBest(){ // the strongest steady movement in the picture (box-summed), weighted by the AI's hints, edges played down
   const H=dot.heat,GH=H.length/GW,vw=vid.videoWidth,vh=vid.videoHeight,bs=Math.max(2,Math.round(GW*.06)),I=new Float64Array((GW+1)*(GH+1));
   for(let y=0;y<GH;y++){let r=0;for(let x=0;x<GW;x++){r+=H[y*GW+x];I[(y+1)*(GW+1)+x+1]=I[y*(GW+1)+x+1]+r}}
@@ -736,8 +738,8 @@ function dotStep(g){
   const v=vx*dot.ax.x+vy*dot.ax.y;dot.sig=dot.sig*.998+v;dot.spd=dot.spd*.92+Math.abs(v)*.08;
   (dot.hist=dot.hist||[]).push(dot.sig);if(dot.hist.length>90)dot.hist.shift();{const lo=Math.min(...dot.hist),hi=Math.max(...dot.hist);dot.live=hi-lo>1?100*(1-(dot.sig-lo)/(hi-lo)):null} // for the level bar: where it is within the last 3 s of strokes
   // is anything actually happening here?
-  const lively=dot.spd>P*.004,aiOK=!$('useai').checked||!dot.hints.length?true:dot.hints.some(q=>vid.currentTime-q.t<4&&Math.hypot(q.x+q.w/2-dot.x,q.y+q.h/2-dot.y)<Math.max(q.w,q.h)*.9+P);
-  const near=dot.hints.filter(q=>vid.currentTime-q.t<4).sort((p,q)=>Math.hypot(p.x+p.w/2-dot.x,p.y+p.h/2-dot.y)-Math.hypot(q.x+q.w/2-dot.x,q.y+q.h/2-dot.y))[0];
+  const lively=dot.spd>P*.004,aiOK=!$('useai').checked||!dot.hints.length?true:dot.hints.some(q=>(srcV||vid).currentTime-q.t<4&&Math.hypot(q.x+q.w/2-dot.x,q.y+q.h/2-dot.y)<Math.max(q.w,q.h)*.9+P);
+  const near=dot.hints.filter(q=>(srcV||vid).currentTime-q.t<4).sort((p,q)=>Math.hypot(p.x+p.w/2-dot.x,p.y+p.h/2-dot.y)-Math.hypot(q.x+q.w/2-dot.x,q.y+q.h/2-dot.y))[0];
   dot.kind=near?(FACE.includes(near.cls)?'Oral':near.cls===6?'Anal':near.cls===2?'From behind':near.cls===4?'Vaginal':'Genitals'):null;
   dot.on=lively&&aiOK&&ok;
   if(!lively||!aiOK)return null;
@@ -1393,7 +1395,7 @@ function loadDet(){
 const iou=(a,b)=>{const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)),i=x*y;return i/(a.w*a.h+b.w*b.h-i||1)};
 async function detect(r,mirror,enh){
   const vw=vid.videoWidth,vh=vid.videoHeight;r=r||{x:0,y:0,w:vw,h:vh};const k=DS/Math.max(r.w,r.h);
-  dcx.fillStyle='#000';dcx.fillRect(0,0,DS,DS);if(mirror){dcx.save();dcx.translate(r.w*k,0);dcx.scale(-1,1)}if(enh)dcx.filter='brightness(1.35) contrast(1.25)';dcx.drawImage(vid,r.x,r.y,r.w,r.h,0,0,r.w*k,r.h*k);dcx.filter='none';if(mirror)dcx.restore();
+  dcx.fillStyle='#000';dcx.fillRect(0,0,DS,DS);if(mirror){dcx.save();dcx.translate(r.w*k,0);dcx.scale(-1,1)}if(enh)dcx.filter='brightness(1.35) contrast(1.25)';dcx.drawImage(srcV||vid,r.x,r.y,r.w,r.h,0,0,r.w*k,r.h*k);dcx.filter='none';if(mirror)dcx.restore();
   const px=dcx.getImageData(0,0,DS,DS).data,N=DS*DS,inp=new Float32Array(3*N);
   for(let i=0;i<N;i++){inp[i]=px[i*4]/255;inp[N+i]=px[i*4+1]/255;inp[2*N+i]=px[i*4+2]/255}
   const out=await det.run({images:new ort.Tensor('float32',inp,[1,3,DS,DS])});
@@ -1873,7 +1875,7 @@ function step(t){
   if(cur.samples.length%10===0){setStatus(`Tracking… <b>${fmt(t)}</b> of ${fmt(D)} · ${cur.samples.length} frames`+(mode==='depth'?` · using <b>${src==='m'?'mouth':src==='v'?(trks.v&&KINDS[trks.v.kind]||'vaginal'):src==='h'?'hand':'head (estimated)'}</b> · depth ${Math.round(cl(cur.d,0,1)*100)}`:''));if(mode==='fixed')drawOv()}
 }
 vid.onended=()=>{if(analyzing)finish(mode==='depth'&&state==='search'?lostAt:undefined)};
-$('stop').onclick=()=>{if(scan)scan.stop=true;finish(mode==='depth'&&state==='search'?lostAt:undefined)};
+$('stop').onclick=()=>{if(liveOn){liveStop();return}if(scan)scan.stop=true;finish(mode==='depth'&&state==='search'?lostAt:undefined)};
 function finish(lostAt){setTimeout(()=>{if(!analyzing&&rescaleDepth()>0)recompute()},0);
   state='track';
   if(!analyzing)return;setTimeout(finishDone,0);analyzing=false;vid.pause();vid.playbackRate=1;vid.muted=false;
@@ -2074,6 +2076,67 @@ function drawGraph(){
   if(!actions.length&&!shown.length){c.fillStyle=cs.getPropertyValue('--mute');c.font='13px Inter,sans-serif';c.fillText('The motion graph appears here after analysis.',10,20)}
 }
 
+// ---------- live: make the script while you watch ----------
+// A hidden copy of the video plays LEAD seconds ahead. The movement is tracked on that copy, so each stroke is
+// known before you see it; the Handy is told where to go just in time (HDSP: go to position X in T ms).
+const LEAD=1.5;let liveOn=false,lv=null,liveS=[],liveActs=[],liveQ=[],liveX=null,liveSync=0,liveRaf=0,liveRv=0,liveHandy=false;
+function liveUI(on){['scan','analyze','chg','live'].forEach(i=>$(i).disabled=on);$('stop').disabled=!on;$('live').textContent=on?'Live…':'Live'}
+async function liveStart(){
+  if(!vid.duration||liveOn||analyzing||scanning)return;
+  if(!lv){lv=document.createElement('video');lv.muted=true;lv.playsInline=true;lv.setAttribute('playsinline','');lv.preload='auto';lv.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.append(lv)}
+  liveOn=true;liveUI(true);$('mode').value='dot';mode='dot';
+  const p0=vid.play();if(p0)p0.catch(()=>{}); // start the picture right away (needs the tap)
+  hStop();liveHandy=false;
+  if(hReady){try{await hreq('/mode',{method:'PUT',body:JSON.stringify({mode:2})});liveHandy=true;hState('<b>Live</b> · the Handy follows what the app sees.','on')}catch(e){hState('Live: couldn\'t switch the Handy to live mode ('+esc(e.message)+'). The script is still being made.','err')}}
+  if(lv.src!==vid.currentSrc)lv.src=vid.currentSrc||vid.src;
+  liveReset();await liveSeekAhead();
+  setStatus('<b>Live</b> · finding where the movement is…');
+  liveRv=lv.requestVideoFrameCallback?lv.requestVideoFrameCallback(liveFrame):0;if(!liveRv)requestAnimationFrame(livePoll);
+  liveRaf=requestAnimationFrame(liveTick);
+}
+function liveReset(){if(liveS.length>=6){addSeg(liveS);recompute()}liveS=[];dotReset();gPrev=null;liveX=null;liveQ=[]}
+async function liveSeekAhead(){if(!lv)return;lv.pause();lv.currentTime=Math.min(vid.duration-.05,vid.currentTime+LEAD);await new Promise(r=>{lv.onseeked=r;setTimeout(r,1500)});if(liveOn&&!vid.paused)try{await lv.play()}catch(e){}}
+function liveFrame(now,meta){if(!liveOn)return;liveStep(meta.mediaTime);liveRv=lv.requestVideoFrameCallback(liveFrame)}
+let liveLastT=-1;function livePoll(){if(!liveOn)return;if(lv.currentTime!==liveLastT){liveLastT=lv.currentTime;liveStep(lv.currentTime)}requestAnimationFrame(livePoll)}
+function liveStep(t){
+  srcV=lv;try{
+    const g=gmc();if(g.cut){liveReset();return}
+    dotHint(t);const y=dotStep(g);
+    if(y==null||!dot.on){if(liveS.length>=6&&t-liveS[liveS.length-1].t>1.5){addSeg(liveS);recompute();liveS=[]}liveX=null;return}
+    liveS.push({t,y});
+    // stroke ends as they happen: a turn of more than the Sensitivity setting
+    if(dot.live==null)return;let v=dot.flip<0?100-dot.live:dot.live;if($('invert').checked)v=100-v;
+    const hy=Math.max(8,P('sens'));
+    if(!liveX){liveX={dir:0,hi:{t,v},lo:{t,v}};return}
+    const X=liveX;if(v>X.hi.v)X.hi={t,v};if(v<X.lo.v)X.lo={t,v};
+    if(X.dir>=0&&v<X.hi.v-hy){liveEmit(X.hi);X.dir=-1;X.lo={t,v}}       // came down from a top: that top is a stroke end
+    else if(X.dir<=0&&v>X.lo.v+hy){liveEmit(X.lo);X.dir=1;X.hi={t,v}}   // came up from a bottom
+  }finally{srcV=null}}
+function liveEmit(c){
+  const L0=P('lo'),H0=P('hi'),pos=Math.round(L0+(H0-L0)*cl(c.v,0,100)/100),at=Math.round(c.t*1000);
+  const prev=liveActs.length?liveActs[liveActs.length-1]:null;if(prev&&at<=prev.at)return;liveActs.push({at,pos});
+  if(prev&&at-prev.at<4000)liveQ.push({start:prev.at,at,pos});} // the Handy should set off towards this point when the previous one is reached
+function liveTick(){
+  if(!liveOn)return;const vt=vid.currentTime*1000+P('off'),lat=(hRtt||200)/2+40;
+  // keep the hidden copy LEAD seconds ahead
+  if(++liveSync%15===0&&!vid.paused&&lv){const d=lv.currentTime-(vid.currentTime+LEAD);if(Math.abs(d)>.6)liveSeekAhead();else lv.playbackRate=cl(1-d*.5,.9,1.1)*vid.playbackRate}
+  while(liveQ.length&&liveQ[0].at<vt)liveQ.shift(); // missed (paused, seeked)
+  if(liveQ.length&&vt>=liveQ[0].start-lat){const q=liveQ.shift(),dur=Math.max(60,Math.round(q.at-vt-lat));
+    if(liveHandy)hreq('/hdsp/xpt',{method:'PUT',body:JSON.stringify({position:q.pos,duration:dur,immediateResponse:true,stopOnTarget:true})}).catch(()=>{})}
+  // the level bar shows the live script at what you're seeing now
+  {const A=liveActs;let i=A.length-1;while(i>0&&A[i-1].at>vt)i--;if(A.length>1&&i>0&&A[i].at>=vt){const a=A[i-1],b=A[i],u=cl((vt-a.at)/Math.max(1,b.at-a.at),0,1);setMeter(a.pos+(b.pos-a.pos)*u)}}
+  if(liveSync%30===0)setStatus(`<b>Live</b> · ${fmt(vid.currentTime)} · ${liveActs.length} stroke points so far`+(liveHandy?' · Handy following':''));
+  liveRaf=requestAnimationFrame(liveTick)}
+function liveStop(msgEnd){
+  if(!liveOn)return;liveOn=false;cancelAnimationFrame(liveRaf);if(lv){lv.pause();if(liveRv&&lv.cancelVideoFrameCallback)lv.cancelVideoFrameCallback(liveRv)}
+  vid.pause();if(liveS.length>=6)addSeg(liveS);liveS=[];liveQ=[];recompute();liveUI(false);
+  if(liveHandy){hreq('/hdsp/stop',{method:'PUT'}).catch(()=>{});liveHandy=false;hFor=null;hState('<b>Connected</b>. Press Play to use the finished script.','on')}
+  setStatus((msgEnd||'Live stopped.')+(actions.length?' The script is ready: give it a title and Save to gallery.':' No strokes were found.'))}
+$('live').onclick=liveStart;
+vid.addEventListener('pause',()=>{if(liveOn&&lv&&!vid.ended)lv.pause()});
+vid.addEventListener('play',()=>{if(liveOn)liveSeekAhead()});
+vid.addEventListener('seeked',()=>{if(liveOn){liveReset();liveSeekAhead()}});
+vid.addEventListener('ended',()=>{if(liveOn)liveStop('Live finished at the end of the video.')});
 // ---------- export ----------
 const json=()=>JSON.stringify({version:'1.0',inverted:false,range:100,metadata:{creator:'Funscript generator',title:fname},actions});
 // ---------- gallery (kept in this browser on this device) ----------
@@ -2168,7 +2231,7 @@ function posIn(acts,ms){if(!acts.length||ms<acts[0].at||ms>acts[acts.length-1].a
 $('gedit').onclick=async()=>{const it=await gGet(curPlay);if(!it)return;location.hash='#editor';openInEditor(it)};
 // ---------- the Handy (online API v2, script sync like FapTap) ----------
 const HB='https://www.handyfeeling.com/api/handy/v2',HUP='https://www.handyfeeling.com/api/hosting/v2/upload';
-let hk='',hOff=0,hReady=false,hFor=null,hBusy=false,hPlaying=false;
+let hk='',hOff=0,hRtt=200,hReady=false,hFor=null,hBusy=false,hPlaying=false;
 try{hk=localStorage.getItem('fs-handy-key')||''}catch(e){}
 $('hkey').value=hk;
 function hState(t,cls){$('hstat').innerHTML=`<span class="dot ${cls||''}"></span>`+t;$('hdisc').disabled=!hReady}
@@ -2182,7 +2245,7 @@ async function hConnect(){
     const c=await hreq('/connected');
     if(!c.connected){hState('The Handy is not online. Check it is on Wi-Fi and the key is right.','err');return}
     let best=null;for(let i=0;i<6;i++){const t0=Date.now(),j=await hreq('/servertime'),t1=Date.now(),rtt=t1-t0,off=j.serverTime+rtt/2-t1;if(!best||rtt<best.rtt)best={rtt,off}}
-    hOff=best.off;hReady=true;
+    hOff=best.off;hRtt=best.rtt;hReady=true;
     hState(`<b>Connected.</b> Open a video in the Editor or the Gallery and press Play; the Handy follows the script.`,'on');
     if(!hv.paused)hPlay();
   }catch(e){
@@ -2207,7 +2270,7 @@ async function hPrepare(){
   await hreq('/hssp/setup',{method:'PUT',body:JSON.stringify({url:uj.url})});hFor=key;
 }
 async function hPlay(){
-  if(!hReady||!hActs().length||(hv===vid&&(analyzing||scanning))||hBusy)return;hBusy=true;
+  if(!hReady||!hActs().length||(hv===vid&&(analyzing||scanning||liveOn))||hBusy)return;hBusy=true;
   try{await hPrepare();await hreq('/hssp/play',{method:'PUT',body:JSON.stringify({estimatedServerTime:Math.round(Date.now()+hOff),startTime:Math.round(hv.currentTime*1000)})});hPlaying=true;
     hState('<b>Synced</b> · the Handy is following the script.','on')}
   catch(e){hReady=false;hState('Sync failed: '+esc(e.message)+'. Tap Connect to retry.','err')}
