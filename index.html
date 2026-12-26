@@ -553,11 +553,13 @@ function drawOv(){
   const c=ov.getContext('2d'),W=ov.width,H=ov.height,d=devicePixelRatio||1;c.clearRect(0,0,W,H);
   c.lineWidth=2*d;
   if(mode==='dot'){
-    if(dot&&dot.x!=null){const k=W/vid.videoWidth,x=dot.x*k,y=dot.y*k,a=dot.ax,len=dot.P*k*.7,on=dot.on;
-      c.strokeStyle='rgba(255,255,255,.75)';c.lineWidth=2*d;c.beginPath();c.moveTo(x-a.x*len,y-a.y*len);c.lineTo(x+a.x*len,y+a.y*len);c.stroke();
+    if(dot&&dot.x!=null){const k=W/vid.videoWidth,a=dot.ax,len=dot.P*k*.7,on=dot.on,h=dot.hist||[];
+      let o=0;if(h.length>5){const lo=Math.min(...h),hi=Math.max(...h);o=cl(dot.sig-(lo+hi)/2,-dot.P,dot.P)} // the dot rides the movement: where it is within its recent strokes
+      const cx=dot.x*k,cy=dot.y*k,x=(dot.x+a.x*o)*k,y=(dot.y+a.y*o)*k;
+      c.strokeStyle='rgba(255,255,255,.5)';c.lineWidth=2*d;c.beginPath();c.moveTo(cx-a.x*len,cy-a.y*len);c.lineTo(cx+a.x*len,cy+a.y*len);c.stroke();
       c.fillStyle=on?'#e3120b':'rgba(227,18,11,.55)';c.beginPath();c.arc(x,y,(on?8:6)*d,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=2*d;c.stroke();
       if(analyzing&&dot.on&&dot.live!=null)setMeter(dot.live);
-      if(dot.kind){c.fillStyle='#fff';c.font=`600 ${12*d}px Inter,sans-serif`;c.fillText(dot.kind,x+12*d,y-10*d)}}
+    }
     return}
   if(mode!=='depth'){
     const r=drag&&drag.cur||roi;
