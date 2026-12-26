@@ -97,7 +97,7 @@ details[open]{display:grid;gap:10px}
       <button id="scan" class="pri big">AI scan</button>
       <button id="stop" disabled>Stop</button>
     </div>
-    <p class="hint">Finds where the sex is happening (the strongest steady movement, helped by the AI), puts a dot there and follows how it moves, start to finish. Everything runs on your device.</p>
+    <p class="hint">Finds where the sex is happening (the strongest steady movement, helped by the AI) and follows how it moves, start to finish. Everything runs on your device.</p>
     <details id="adv">
       <summary>Manual tools</summary>
       <p class="hint">Settings for how the dot's movement becomes strokes.</p>
@@ -196,15 +196,19 @@ details[open]{display:grid;gap:10px}
 .handy input[type=text]{flex:1 1 160px;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-family:ui-monospace,monospace}
 .hstat{font-size:14px;color:var(--mute)}.hstat b{color:var(--ink)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9aa4ab;margin-right:6px;vertical-align:middle}.dot.on{background:#1f9d55}.dot.err{background:var(--red)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:14px}
-.card{background:var(--panel);border-radius:10px;overflow:hidden;display:grid;cursor:pointer;border:2px solid transparent}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+.card{background:var(--panel);border-radius:10px;overflow:hidden;display:grid;grid-template-columns:96px 1fr;grid-template-areas:'img meta' 'acts acts' 'pls pls';align-items:center;cursor:pointer;border:2px solid transparent}
 .card.now{border-color:var(--accent)}
-.card img,.card .ph{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;display:block}
-.card .meta{padding:8px 10px;display:grid;gap:2px}
+.card img,.card .ph{grid-area:img;width:96px;height:54px;object-fit:cover;background:#000;display:block;margin:8px 0 8px 8px;border-radius:6px}
+.card .meta{grid-area:meta;padding:8px 10px;display:grid;gap:2px;min-width:0}
 .card .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .s{font-size:13px;color:var(--mute)}
-.card .acts{display:flex;gap:6px;padding:0 10px 10px}
-.card .acts button{min-height:40px;padding:0 10px;font-size:14px}
+.card .acts{grid-area:acts;display:flex;flex-wrap:wrap;gap:6px;padding:0 8px 8px}
+.card .pls{grid-area:pls;display:flex;flex-wrap:wrap;gap:6px;padding:0 8px 8px}
+.card .pls button[aria-pressed=true]{background:var(--accent);color:#fff}
+.plrow select{min-height:44px;flex:1 1 160px}
+.plrow input{flex:1 1 160px;min-height:44px}
+.card .acts button,.card .pls button{min-height:36px;padding:0 10px;font-size:14px}
 .empty{color:var(--mute);font-size:15px}
 .gplay{display:grid;gap:8px}.gwrap{display:flex;gap:8px;align-items:stretch}
 .gwrap video{flex:1 1 auto;min-width:0;max-height:62vh;background:#000;border-radius:8px}
@@ -220,6 +224,15 @@ details[open]{display:grid;gap:10px}
     <input type="file" id="gimp" accept="video/*,.funscript,application/json" multiple hidden>
     <button id="gimpb">Import video + script</button>
     <span class="hstat" id="gstore"></span>
+  </div>
+  <div class="row plrow">
+    <select id="plsel" aria-label="Playlist"><option value="">All videos</option></select>
+    <button id="plplay" hidden>Play all</button>
+    <button id="pldel" hidden>Delete playlist</button>
+  </div>
+  <div class="row plrow">
+    <input id="plname" type="text" placeholder="New playlist name" maxlength="60" aria-label="New playlist name">
+    <button id="pladd">Create playlist</button>
   </div>
   <div class="cards" id="cards"></div>
 </section>
@@ -552,15 +565,7 @@ const mfill=document.getElementById('mfill');function setMeter(p){mfill.style.he
 function drawOv(){
   const c=ov.getContext('2d'),W=ov.width,H=ov.height,d=devicePixelRatio||1;c.clearRect(0,0,W,H);
   c.lineWidth=2*d;
-  if(mode==='dot'){
-    if(dot&&dot.x!=null){const k=W/vid.videoWidth,a=dot.ax,len=dot.P*k*.7,on=dot.on,h=dot.hist||[];
-      let o=0;if(h.length>5){const lo=Math.min(...h),hi=Math.max(...h);o=cl(dot.sig-(lo+hi)/2,-dot.P,dot.P)} // the dot rides the movement: where it is within its recent strokes
-      const cx=dot.x*k,cy=dot.y*k,x=(dot.x+a.x*o)*k,y=(dot.y+a.y*o)*k;
-      c.strokeStyle='rgba(255,255,255,.5)';c.lineWidth=2*d;c.beginPath();c.moveTo(cx-a.x*len,cy-a.y*len);c.lineTo(cx+a.x*len,cy+a.y*len);c.stroke();
-      c.fillStyle=on?'#e3120b':'rgba(227,18,11,.55)';c.beginPath();c.arc(x,y,(on?8:6)*d,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=2*d;c.stroke();
-      if(analyzing&&dot.on&&dot.live!=null)setMeter(dot.live);
-    }
-    return}
+  if(mode==='dot')return; // nothing drawn on the video
   if(mode!=='depth'){
     const r=drag&&drag.cur||roi;
     c.fillStyle='rgba(0,0,0,.35)';c.fillRect(0,0,W,H);
@@ -1759,7 +1764,7 @@ async function refine(auto){
 }
 $('refine').onclick=()=>refine(false);
 let rvfc=null,lastT=-1,mode='depth',preview=false;
-const hints={dot:'No marking needed: tap AI scan (or Analyze). A red dot sits where the movement is; the line through it shows the direction it is moving. Tick Invert if in and out come out reversed.',depth:'1. Tap "Mark base and tip", then tap the base and the tip. 2. Drag around the face (Face circle), and draw a Hand box if a hand is involved. 3. Analyze. The mouth is used whenever it is on the line; the hand only when the mouth is not. Position = how much of the length is covered.',
+const hints={dot:'No marking needed: tap AI scan (or Analyze). It finds where the movement is and follows it; the level bar shows the strokes live. Tick Invert if in and out come out reversed.',depth:'1. Tap "Mark base and tip", then tap the base and the tip. 2. Drag around the face (Face circle), and draw a Hand box if a hand is involved. 3. Analyze. The mouth is used whenever it is on the line; the hand only when the mouth is not. Position = how much of the length is covered.',
  follow:'Drag a box around the part that moves. The box follows it; tracking stops at scene cuts so you can redraw.',
  fixed:'Drag a box around the area of motion. The box stays put; best for a steady camera.'};
 function setMode(){$('mode').value='dot';mode='dot';$('mark').hidden=true;$('boxrow').hidden=true;$('airow').hidden=true;$('rot').parentElement.hidden=true;if(mode!=='dot')dot=null;$('modehint').textContent=hints[mode];drawOv()}
@@ -1850,7 +1855,7 @@ function step(t){
   }else if(mode==='dot'){
     const g=gmc();
     if(g.cut){if(cur.samples.length>=6){addSeg(cur.samples);recompute()}cur.samples=[];dotReset();drawOv();setStatus(`Scene cut at <b>${fmt(t)}</b> · looking for the movement in the new shot…`);$('pfill').style.width=(t/vid.duration*100)+'%';return}
-    dotHint(t);const y=dotStep(g);drawOv();
+    dotHint(t);const y=dotStep(g);if(dot&&dot.on&&dot.live!=null)setMeter(dot.live);
     if(y==null){if(cur.samples.length>=6){addSeg(cur.samples);recompute()}cur.samples=[];$('pfill').style.width=(t/vid.duration*100)+'%';
       if((++idleN)%15===1)setStatus(`<b>${fmt(t)}</b> · ${dot&&dot.x!=null?'waiting for steady movement at the dot…':'looking for where the movement is…'}`);return}
     cur.y=y;
@@ -2087,28 +2092,45 @@ $('gsave').onclick=async()=>{
     curItem=id;msg('Saved “'+title+'” to the gallery.');renderCards();
   }catch(e){msg('Could not save: this browser blocked storage or is out of space.')}
 };
+// ---------- playlists (kept with the gallery on this device) ----------
+let pls=(()=>{try{return JSON.parse(localStorage.getItem('fs-playlists'))||[]}catch(e){return []}})(),plCur='',plQueue=null,openPl=null;
+function plSave(){try{localStorage.setItem('fs-playlists',JSON.stringify(pls))}catch(e){msg('Could not save playlists: storage is blocked here.')}}
+function plRender(){const sel=$('plsel');if(!pls.some(p=>p.id===plCur))plCur='';sel.innerHTML='<option value="">All videos</option>'+pls.map(p=>`<option value="${esc(p.id)}">${esc(p.name)} (${p.ids.length})</option>`).join('');sel.value=plCur;
+  $('plplay').hidden=!plCur;$('pldel').hidden=!plCur;$('pldel').textContent='Delete playlist';delete $('pldel').dataset.confirm}
+$('plsel').onchange=()=>{plCur=$('plsel').value;plRender();renderCards()};
+$('pladd').onclick=()=>{const n=$('plname').value.trim().slice(0,60);if(!n){$('plname').focus();return}const p={id:'p'+Date.now().toString(36),name:n,ids:[]};pls.push(p);plSave();$('plname').value='';plCur=p.id;plRender();renderCards();msg('Made playlist “'+n+'”. Add videos from All videos with the Playlists button on each one.')};
+$('pldel').onclick=()=>{const b=$('pldel');if(b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='Tap again to delete';return}pls=pls.filter(p=>p.id!==plCur);plSave();plCur='';plRender();renderCards()};
+$('plplay').onclick=async()=>{const p=pls.find(q=>q.id===plCur);if(!p||!p.ids.length)return;plQueue={pl:p.id,i:0};await plOpen()};
+async function plOpen(){const p=pls.find(q=>q.id===(plQueue&&plQueue.pl));if(!p)return;while(plQueue.i<p.ids.length){const it=await gGet(p.ids[plQueue.i]);if(it){openItem(it,true);try{await gvid.play()}catch(e){}return}plQueue.i++}plQueue=null}
 async function renderCards(){
   const box=$('cards');let items=[];
   try{items=(await gAll()).sort((a,b)=>b.created-a.created)}catch(e){box.innerHTML='<p class="empty">The gallery needs browser storage, which isn\'t available here.</p>';return}
-  if(!items.length){box.innerHTML='<p class="empty">Nothing saved yet. Make a script, give it a title, then tap Save to gallery.</p>'}
-  else box.innerHTML=items.map(it=>`<div class="card${it.id===curPlay?' now':''}" data-id="${esc(it.id)}" role="button" tabindex="0">${it.thumb?`<img alt="" src="${esc(it.thumb)}">`:'<div class="ph"></div>'}<div class="meta"><span class="t">${esc(it.title)}</span><span class="s">${fmt(it.dur)} · ${it.n} actions</span></div><div class="acts"><button data-act="dl">Script</button><button data-act="del">Delete</button></div></div>`).join('');
-  try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();$('gstore').textContent=`${items.length} saved · ${(e.usage/1048576).toFixed(0)} MB used on this device`}}catch(e){}
+  plRender();const P_=pls.find(p=>p.id===plCur),total=items.length;
+  if(P_){const by=new Map(items.map(it=>[it.id,it]));P_.ids=P_.ids.filter(id=>by.has(id));items=P_.ids.map(id=>by.get(id))}
+  if(!items.length){box.innerHTML=P_?'<p class="empty">This playlist is empty. Pick All videos and tap Playlists on a video to add it.</p>':'<p class="empty">Nothing saved yet. Make a script, give it a title, then tap Save to gallery.</p>'}
+  else box.innerHTML=items.map(it=>`<div class="card${it.id===curPlay?' now':''}" data-id="${esc(it.id)}" role="button" tabindex="0">${it.thumb?`<img alt="" src="${esc(it.thumb)}">`:'<div class="ph"></div>'}<div class="meta"><span class="t">${esc(it.title)}</span><span class="s">${fmt(it.dur)} · ${it.n} actions</span></div><div class="acts">${P_?'<button data-act="up" aria-label="Move up">↑</button><button data-act="down" aria-label="Move down">↓</button><button data-act="rm">Remove from playlist</button>':'<button data-act="dl">Script</button><button data-act="pl">Playlists</button><button data-act="del">Delete</button>'}</div><div class="pls" hidden></div></div>`).join('');
+  try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();$('gstore').textContent=`${total} saved · ${(e.usage/1048576).toFixed(0)} MB used on this device`}}catch(e){}
 }
 $('cards').onclick=async e=>{
   const card=e.target.closest('.card');if(!card)return;const id=card.dataset.id,act=e.target.dataset.act;
-  if(act==='del'){if(card.dataset.confirm!=='1'){card.dataset.confirm='1';e.target.textContent='Tap again';return}await gDel(id);if(curItem===id)curItem=null;renderCards();return}
+  if(act==='del'){if(card.dataset.confirm!=='1'){card.dataset.confirm='1';e.target.textContent='Tap again';return}await gDel(id);if(curItem===id)curItem=null;for(const p of pls)p.ids=p.ids.filter(x=>x!==id);plSave();renderCards();return}
+  if(act==='pl'){const box=card.querySelector('.pls');if(!box.hidden){box.hidden=true;return}
+    box.innerHTML=pls.length?pls.map(p=>`<button data-act="plt" data-pl="${esc(p.id)}" aria-pressed="${p.ids.includes(id)}">${esc(p.name)}</button>`).join(''):'<span class="s">No playlists yet: type a name above and tap Create playlist.</span>';box.hidden=false;return}
+  if(act==='plt'){const p=pls.find(q=>q.id===e.target.dataset.pl);if(!p)return;const on=p.ids.includes(id);p.ids=on?p.ids.filter(x=>x!==id):p.ids.concat(id);plSave();e.target.setAttribute('aria-pressed',String(!on));plRender();return}
+  if(act==='up'||act==='down'||act==='rm'){const p=pls.find(q=>q.id===plCur);if(!p)return;const i=p.ids.indexOf(id);if(i<0)return;
+    if(act==='rm')p.ids.splice(i,1);else{const j=act==='up'?i-1:i+1;if(j<0||j>=p.ids.length)return;[p.ids[i],p.ids[j]]=[p.ids[j],p.ids[i]]}plSave();renderCards();return}
   const it=await gGet(id);if(!it)return;
   if(act==='dl'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([it.script],{type:'application/json'}));a.download=it.title+'.funscript';
     if(dlr){try{await dlr.save({filename:it.title+'.funscript',data:it.script})}catch(err){}}else{document.body.append(a);a.click();a.remove()}return}
-  openItem(it);
+  if(plCur){const p=pls.find(q=>q.id===plCur);plQueue={pl:plCur,i:Math.max(0,p.ids.indexOf(id))};openItem(it,true)}else{plQueue=null;openItem(it)}
 };
 $('cards').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('card')){e.preventDefault();e.target.click()}};
 let curPlay=null,gurl=null;
 const actsOf=it=>{try{return (JSON.parse(it.script).actions||[]).filter(a=>isFinite(a.at)&&isFinite(a.pos)).map(a=>({at:+a.at,pos:+a.pos})).sort((a,b)=>a.at-b.at)}catch(e){return []}};
-function openItem(it){
-  hStop();curPlay=it.id;gActs=actsOf(it);hFor=null;
+function openItem(it,inList){
+  if(!inList)plQueue=null;hStop();curPlay=it.id;gActs=actsOf(it);hFor=null;
   if(gurl)URL.revokeObjectURL(gurl);gurl=URL.createObjectURL(it.video);gvid.src=gurl;
-  $('gnow').textContent=it.title;$('gplay').hidden=false;renderCards();
+  $('gnow').textContent=it.title+(plQueue?(p=>p?` · ${p.name} ${plQueue.i+1}/${p.ids.length}`:'')(pls.find(q=>q.id===plQueue.pl)):'');$('gplay').hidden=false;renderCards();
   $('gplay').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function openInEditor(it){
@@ -2138,6 +2160,7 @@ function route(){
   if(g){vid.pause();renderCards()}else if(e){gvid.pause();fit()}else{gvid.pause()}
 }
 const gvid=$('gvid');let gActs=[];
+gvid.addEventListener('ended',()=>{if(plQueue){plQueue.i++;plOpen()}}); // a playlist plays straight through
 addEventListener('hashchange',route);
 // gallery player: the level bar follows the saved script
 function posIn(acts,ms){if(!acts.length||ms<acts[0].at||ms>acts[acts.length-1].at)return null;let a=0,b=acts.length-1;while(b-a>1){const m=(a+b)>>1;if(acts[m].at<=ms)a=m;else b=m}const A=acts[a],B=acts[b];return B.at===A.at?A.pos:A.pos+(B.pos-A.pos)*(ms-A.at)/(B.at-A.at)}
