@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Funscript Live",
+  "version": "1.0.0",
+  "description": "Watches the video in your tab, makes a funscript as it plays and drives your Handy live. Everything runs on your computer.",
+  "icons": {"16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png"},
+  "action": {"default_popup": "popup.html", "default_icon": {"16": "icon16.png", "32": "icon32.png"}},
+  "background": {"service_worker": "background.js"},
+  "permissions": ["tabCapture", "offscreen", "storage", "scripting", "activeTab", "downloads"],
+  "host_permissions": ["https://www.handyfeeling.com/*", "<all_urls>"],
+  "content_security_policy": {"extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"}
+}

@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>Funscript Live</title>
+<style>
+:root{--bg:#eef1ec;--panel:#fff;--ink:#1d2a22;--mute:#5c6b61;--accent:#247850;--err:#b3261e}
+*{box-sizing:border-box}body{margin:0;width:340px;font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+main{padding:14px;display:grid;gap:12px}h1{font-size:18px;margin:0}
+.card{background:var(--panel);border-radius:10px;padding:12px;display:grid;gap:8px}
+button{font:inherit;min-height:38px;border-radius:8px;border:1px solid #c9d2cb;background:#f7f9f7;cursor:pointer;padding:0 12px}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>input[type=text]{flex:1;min-width:0;min-height:36px;border:1px solid #c9d2cb;border-radius:8px;padding:0 8px;font:inherit}
+label.s{display:grid;grid-template-columns:110px 1fr 44px;gap:8px;align-items:center;font-size:13px}label.s output{text-align:right;color:var(--mute)}
+.st{font-size:13px;color:var(--mute);min-height:2.8em}.st b{color:var(--ink)}.err{color:var(--err)}
+.meter{height:8px;background:#dfe6e0;border-radius:4px;overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--accent);transition:width .1s}
+small{color:var(--mute)}
+</style>
+<main>
+  <h1>Funscript Live</h1>
+  <div class="card">
+    <div class="row"><button id="go" class="pri">Start on this tab</button><button id="stop" disabled>Stop</button></div>
+    <div class="st" id="st">Open a video page, press play, then tap Start.</div>
+    <div class="meter" title="Live position"><i id="lvl"></i></div>
+  </div>
+  <div class="card" id="saved" hidden>
+    <b id="stitle"></b><small id="sinfo"></small>
+    <div class="row"><button id="play">Play with Handy (perfect sync)</button><button id="dl">Download script</button></div>
+    <div class="row"><button id="pstop" hidden>Stop playback</button></div>
+  </div>
+  <div class="card">
+    <div class="row"><input type="text" id="hkey" placeholder="Handy connection key" autocomplete="off" spellcheck="false"><button id="hsave">Save</button></div>
+    <small id="hst">The Handy follows live while you watch. Find the key in the Handy app.</small>
+  </div>
+  <div class="card">
+    <label class="s">Stroke range low<input type="range" id="lo" min="0" max="50" value="0"><output id="olo">0</output></label>
+    <label class="s">Stroke range high<input type="range" id="hi" min="50" max="100" value="100"><output id="ohi">100</output></label>
+    <label class="s">Sensitivity<input type="range" id="sens" min="5" max="40" value="15"><output id="osens">15</output></label>
+    <label class="s">Timing (ms)<input type="range" id="adj" min="-400" max="400" step="20" value="0"><output id="oadj">0</output></label>
+    <label class="row"><input type="checkbox" id="invert"> Invert (in and out reversed)</label>
+    <label class="row"><input type="checkbox" id="useAI" checked> Use the AI to find where the sex is</label>
+  </div>
+  <small>Works in Chrome or Edge on a computer. Everything stays on your computer; only the Handy moves go to the Handy servers.</small>
+</main>
+<script src="popup.js"></script>
