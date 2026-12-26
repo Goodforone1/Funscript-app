@@ -10,19 +10,25 @@ const work=document.createElement('canvas'),wx=work.getContext('2d',{willReadFre
 const cropC=document.createElement('canvas'),cx=cropC.getContext('2d',{willReadFrequently:true});
 const dC=document.createElement('canvas');dC.width=dC.height=DS;const dx=dC.getContext('2d',{willReadFrequently:true});
 let stream=null,running=false,info=null,infoFrame=null,tr=null,pred=new Predictor(),opts={sens:15,lo:0,hi:100,invert:false,adj:0,useAI:true};
-let acts=[],lastT=null,pageKey='',pageTitle='',aiBusy=false,aiNext=0,session=null,ortP=null,frames=0,sent=0,lastStatus=0,rvfc=0;
+let lastHash=-1,acts=[],lastT=null,pageKey='',pageTitle='',aiBusy=false,aiNext=0,session=null,ortP=null,frames=0,sent=0,lastStatus=0,rvfc=0;
 // ---------- Handy ----------
-let hk='',hOff=0,hRtt=200,hMode=-1,hOK=false;
-async function hreq(path,opt){const r=await fetch(HB+path,{method:'GET',...opt,headers:{'X-Connection-Key':hk,'Accept':'application/json',...(opt&&opt.body?{'Content-Type':'application/json'}:{})}});if(!r.ok)throw new Error('Handy server answered '+r.status);return r.json()}
+let hk='',hOff=0,hRtt=200,hMode=-1,hOK=false,hErr='',hFail=0,hDone=0,hHold=0;
+async function hreq(path,opt){const r=await fetch(HB+path,{method:'GET',...opt,headers:{'X-Connection-Key':hk,'Accept':'application/json',...(opt&&opt.body?{'Content-Type':'application/json'}:{})}});
+  if(r.status===429){hHold=Date.now()+1500;throw new Error('too many moves per second (Handy server limit)')}
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok)throw new Error('Handy server answered '+r.status+(j&&j.error?': '+(j.error.message||j.error.name||JSON.stringify(j.error)):''));
+  if(j&&j.error)throw new Error((j.error.message||j.error.name||'error')+(j.error.code!=null?' ('+j.error.code+')':''));
+  return j}
 async function hConnect(){
   hOK=false;hMode=-1;const s=await store.get('local','hkey');hk=(s.hkey||'').trim();if(!hk)return 'No Handy key set';
   try{const c=await hreq('/connected');if(!c.connected)return 'Handy not online';
     let best=null;for(let i=0;i<5;i++){const t0=Date.now(),j=await hreq('/servertime'),t1=Date.now(),rtt=t1-t0;if(!best||rtt<best.rtt)best={rtt,off:j.serverTime+rtt/2-t1}}
     hOff=best.off;hRtt=best.rtt;hOK=true;return ''}catch(e){return 'Could not reach the Handy ('+e.message+')'}}
-async function hSetMode(m){if(hMode===m)return;await hreq('/mode',{method:'PUT',body:JSON.stringify({mode:m})});hMode=m}
-function hMove(pos,dur){if(!hOK)return;sent++;hreq('/hdsp/xpt',{method:'PUT',body:JSON.stringify({position:pos,duration:dur,immediateResponse:true,stopOnTarget:true})}).catch(()=>{})}
+async function hSetMode(m){if(hMode===m)return;const j=await hreq('/mode',{method:'PUT',body:JSON.stringify({mode:m})});if(j&&j.result!=null&&j.result<0)throw new Error('the Handy refused live mode (result '+j.result+')');hMode=m}
+function hMove(pos,dur){if(!hOK||Date.now()<hHold)return;sent++;hreq('/hdsp/xpt',{method:'PUT',body:JSON.stringify({position:pos,duration:dur,immediateResponse:true,stopOnTarget:true})})
+  .then(j=>{if(j&&j.result!=null&&j.result<0){hFail++;hErr='the Handy rejected a move (result '+j.result+')'}else hDone++}).catch(e=>{hFail++;hErr=e.message})}
 // ---------- status for the popup ----------
-function status(text,extra){store.set('session',{status:{text,running,strokes:acts.length,sent,handy:hOK,key:pageKey,title:pageTitle,t:Date.now(),...(extra||{})}})}
+function status(text,extra){store.set('session',{status:{text,running,strokes:acts.length,sent,done:hDone,fail:hFail,herr:hErr,handy:hOK,key:pageKey,title:pageTitle,t:Date.now(),...(extra||{})}})}
 // ---------- the AI ----------
 function loadAI(){if(session)return Promise.resolve(session);if(ortP)return ortP;
   ortP=(async()=>{await new Promise((ok,no)=>{const s=document.createElement('script');s.src='ort.wasm.min.js';s.onload=ok;s.onerror=()=>no(new Error('runtime'));document.head.appendChild(s)});
@@ -45,12 +51,12 @@ const vt=m=>m.paused?m.t:m.t+(Date.now()-m.at)/1000*(m.rate||1);
 // ---------- live ----------
 async function start(streamId,o){
   if(running)return;Object.assign(opts,o||{});replayStop();
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:streamId,maxFrameRate:30}}})}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:streamId,maxFrameRate:30,maxWidth:1920,maxHeight:1080}}})}
   catch(e){status('Could not watch this tab: '+e.message);return}
   sv.srcObject=stream;await sv.play().catch(()=>{});running=true;acts=[];sent=0;frames=0;tr=new Tracker({sens:opts.sens,invert:opts.invert,needAI:false});pred.reset();
   stream.getVideoTracks()[0].addEventListener('ended',()=>stop());
-  const err=await hConnect();if(hOK)try{await hSetMode(2)}catch(e){hOK=false}
-  status(hOK?'Watching… the Handy will follow once strokes are found.':('Watching… making the script'+(err?' ('+err+')':'')+'.'));
+  hErr='';hFail=0;hDone=0;let err=await hConnect();if(hOK)try{await hSetMode(2)}catch(e){hOK=false;err=e.message}
+  if(err)hErr=err;status(hOK?'Watching… the Handy will follow once strokes are found.':('Watching… making the script. Handy: '+(err||'not connected')+'.'));
   if(opts.useAI)loadAI().catch(()=>{});
   loop();
 }
@@ -63,6 +69,7 @@ function frame(){
   const W=320,H=Math.max(40,Math.round(320*r.h/r.w));if(work.width!==W||work.height!==H){work.width=W;work.height=H}
   wx.drawImage(sv,r.x,r.y,r.w,r.h,0,0,W,H);const d=wx.getImageData(0,0,W,H).data,g=new Float32Array(W*H);
   for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=.299*d[j]+.587*d[j+1]+.114*d[j+2];
+  {let h=0;for(let i=0;i<g.length;i+=97)h+=g[i];if(Math.abs(h-lastHash)<1e-3){return}lastHash=h} // same picture as last time: nothing new to track
   const t=vt(info)-.08;frames++; // the tab's picture reaches us a little after the page shows it
   // the AI looks about once a second (helps find where the sex is, and which way is "in")
   if(opts.useAI&&session&&!aiBusy&&Date.now()>aiNext){aiBusy=true;aiNext=Date.now()+1000;const cw=Math.min(640,Math.round(r.w)),ch=Math.round(cw*r.h/r.w);cropC.width=cw;cropC.height=ch;cx.drawImage(sv,r.x,r.y,r.w,r.h,0,0,cw,ch);
@@ -71,7 +78,9 @@ function frame(){
   if(o.cut){pred.reset();status('Scene cut — looking for the movement again…');return}
   if(o.turn){const pos=Math.round(opts.lo+(opts.hi-opts.lo)*o.turn.v/100),at=Math.round(o.turn.t*1000);
     if(!acts.length||at>acts[acts.length-1].at+40)acts.push({at,pos});
-    const mv=pred.next(o.turn,t,hRtt/2+30,opts.adj);if(mv)hMove(Math.round(opts.lo+(opts.hi-opts.lo)*mv.pos/100),mv.durMs)}
+    const mv=pred.next(o.turn,t,hRtt/2+30,opts.adj);
+    if(mv)hMove(Math.round(opts.lo+(opts.hi-opts.lo)*mv.pos/100),mv.durMs);
+    else{const prev=acts[acts.length-2],gap=prev?Math.max(150,Math.min(900,at-prev.at)):300;hMove(Math.round(100-o.turn.v>50?opts.hi:opts.lo),gap)}} // rhythm not known yet: head for the other end at the speed of the last stroke
   if(Date.now()-lastStatus>700){lastStatus=Date.now();status(o.on?'Tracking'+(hOK?' · Handy following':'')+'.':'Looking for steady movement…',{live:o.live});saveSoon()}
 }
 let saveT=0;function saveSoon(){if(Date.now()-saveT<4000||!acts.length||!info)return;saveT=Date.now();save()}
