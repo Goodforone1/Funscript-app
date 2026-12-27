@@ -105,19 +105,23 @@ async function stop(){if(!running)return;running=false;if(rvfc&&sv.cancelVideoFr
   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;sv.srcObject=null;await save();
   status(acts.length?`Stopped. ${acts.length} stroke points saved for this video. Download it, or play it back with the Handy in perfect sync.`:'Stopped. No strokes were found.')}
 // ---------- playing a saved script in perfect sync (rewatching) ----------
-let rp=null;
+let rp=null,rpMsg='';
 async function replay(key){
+  if(running)await stop(); // live tracking would block playback
+  replayStop();rpMsg='connecting to the Handy…';
   const all=(await store.get('local','scripts')).scripts||{},s=all[key];if(!s){status('No saved script for this video yet.');return}
-  const err=await hConnect();if(!hOK){status('Handy: '+err);return}
-  try{await hSetMode(1);const fd=new FormData();fd.append('file',new Blob([JSON.stringify({version:'1.0',inverted:false,range:100,actions:s.actions})],{type:'application/json'}),'script.funscript');
+  const err=await hConnect();if(!hOK){rpMsg='Handy: '+err;status(rpMsg);return}
+  try{rpMsg='sending the script to the Handy…';await hSetMode(1);const fd=new FormData();fd.append('file',new Blob([JSON.stringify({version:'1.0',inverted:false,range:100,actions:s.actions})],{type:'application/json'}),'script.funscript');
     const u=await fetch(HUP,{method:'POST',body:fd});if(!u.ok)throw new Error('upload '+u.status);const uj=await u.json();await hreq('/hssp/setup',{method:'PUT',body:JSON.stringify({url:uj.url})});
-    rp={key,playing:false,lastT:0,acts:s.actions};replayBar();pageKey=key;status('Playing the saved script with the Handy — press play on the video.',{replay:true})}catch(e){status('Handy: '+e.message)}}
+    rp={key,playing:false,lastT:0,acts:s.actions};rpMsg='ready — press play on the video';replayBar();pageKey=key;status('Handy ready with the saved script — press play on the video.',{replay:true})}catch(e){rpMsg='Handy: '+e.message;status(rpMsg)}}
 function replayBar(){if(!rp)return;if(info){const A=rp.acts,t=vt(info)*1000;let pos=null;if(A.length){let i=A.findIndex(a=>a.at>t);if(i<=0)pos=i===0?A[0].pos:A[A.length-1].pos;else{const a=A[i-1],b=A[i];pos=a.pos+(b.pos-a.pos)*(t-a.at)/Math.max(1,b.at-a.at)}}
-  bar(pos,!info.paused,info.paused?'Saved script · paused':'Saved script · Handy in sync')}setTimeout(replayBar,80)}
+  bar(pos,!info.paused&&rp.ok,'Saved script · '+(info.paused?'paused':rpMsg))}setTimeout(replayBar,80)}
 async function replayStop(){if(!rp)return;const was=rp;rp=null;try{if(was.playing)await hreq('/hssp/stop',{method:'PUT'})}catch(e){}}
 async function onVideo(){
   if(!rp||!info||running)return;const t=vt(info);
-  if(info.paused){if(rp.playing){rp.playing=false;hreq('/hssp/stop',{method:'PUT'}).catch(()=>{})}return}
+  if(info.paused){if(rp.playing){rp.playing=false;rp.ok=false;hreq('/hssp/stop',{method:'PUT'}).catch(()=>{})}return}
   const drift=Math.abs(t-(rp.startT+(Date.now()-rp.startAt)/1000));
   if(!rp.playing||drift>.4){rp.playing=true;rp.startT=t;rp.startAt=Date.now();
-    hreq('/hssp/play',{method:'PUT',body:JSON.stringify({estimatedServerTime:Math.round(Date.now()+hOff),startTime:Math.round(t*1000+(opts.adj||0))})}).catch(()=>{})}}
+    hreq('/hssp/play',{method:'PUT',body:JSON.stringify({estimatedServerTime:Math.round(Date.now()+hOff),startTime:Math.round(t*1000+(opts.adj||0))})})
+      .then(j=>{if(!rp)return;if(j&&j.result!=null&&j.result<0){rp.ok=false;rpMsg='the Handy refused to play (result '+j.result+')'}else{rp.ok=true;rpMsg='Handy playing in sync'}status('Saved script: '+rpMsg,{replay:true})})
+      .catch(e=>{if(!rp)return;rp.ok=false;rpMsg='Handy: '+e.message;status(rpMsg,{replay:true})})}}

@@ -11,7 +11,7 @@ class Tracker{
   reset(full){
     this.prev=null;this.prevSmall=null;this.heat=null;this.eAvg=0;
     this.dot=null;this.P=0;this.win=null;this.patchPrev=null;
-    this.cxx=1e-3;this.cxy=0;this.cyy=1e-3;this.ax={x:0,y:1};this.sig=0;this.spd=0;this.hist=[];this.live=null;
+    this.cxx=1e-3;this.cxy=0;this.cyy=1e-3;this.ax={x:0,y:1};this.sig=0;this.sigS=0;this.spd=0;this.hist=[];this.live=null;this.lastTurn=-9;
     this.n=0;this.cand=null;this.candN=0;this.lens=[];this.flip=1;this.x=null;this.on=false;
     if(full)this.hints=[];
   }
@@ -73,8 +73,11 @@ class Tracker{
     const al=.03;this.cxx=this.cxx*(1-al)+vx*vx*al;this.cxy=this.cxy*(1-al)+vx*vy*al;this.cyy=this.cyy*(1-al)+vy*vy*al;
     {const th=.5*Math.atan2(2*this.cxy,this.cxx-this.cyy);let ex=Math.cos(th),ey=Math.sin(th);if(ey<-.2||(Math.abs(ey)<=.2&&ex<0)){ex=-ex;ey=-ey}this.ax={x:ex,y:ey}}
     const v=vx*this.ax.x+vy*this.ax.y;this.sig=this.sig*.998+v;this.spd=this.spd*.92+Math.abs(v)*.08;
-    this.hist.push(this.sig);if(this.hist.length>90)this.hist.shift();
-    {const lo=Math.min(...this.hist),hi=Math.max(...this.hist);this.live=hi-lo>.6?100*(1-(this.sig-lo)/(hi-lo)):null}
+    // calm the signal (shaky frames made fast fake strokes), and judge each stroke against the real size of recent strokes:
+    // a small wobble stays small instead of being stretched to a full stroke
+    this.sigS+=(this.sig-this.sigS)*.35;
+    this.hist.push(this.sigS);if(this.hist.length>180)this.hist.shift();
+    {const lo=Math.min(...this.hist),hi=Math.max(...this.hist),span=Math.max(hi-lo,Pp*.45),mid=(hi+lo)/2;this.live=hi-lo>.6?cl(50-100*(this.sigS-mid)/span,0,100):null}
     const lively=this.spd>Pp*.004,aiOK=!this.o.needAI||!this.hints.length||this.hints.some(q=>t-q.t<4&&Math.hypot(q.x+q.w/2-this.dot.x,q.y+q.h/2-this.dot.y)<Math.max(q.w,q.h)*.9+Pp);
     this.on=lively&&aiOK&&ok;out.on=this.on;out.dot=this.dot;out.axis=this.ax;
     if(!this.on||this.live==null){this.x=null;return out}
@@ -83,8 +86,9 @@ class Tracker{
     const hy=Math.max(8,this.o.sens);
     if(!this.x){this.x={dir:0,hi:{t,v:lv},lo:{t,v:lv}};return out}
     const X=this.x;if(lv>X.hi.v)X.hi={t,v:lv};if(lv<X.lo.v)X.lo={t,v:lv};
-    if(X.dir>=0&&lv<X.hi.v-hy){out.turn=X.hi;X.dir=-1;X.lo={t,v:lv}}
-    else if(X.dir<=0&&lv>X.lo.v+hy){out.turn=X.lo;X.dir=1;X.hi={t,v:lv}}
+    const gap=c=>c.t-this.lastTurn>=.15; // strokes faster than ~3 a second each way are shake, not strokes
+    if(X.dir>=0&&lv<X.hi.v-hy){if(gap(X.hi)){out.turn=X.hi;this.lastTurn=X.hi.t}X.dir=-1;X.lo={t,v:lv}}
+    else if(X.dir<=0&&lv>X.lo.v+hy){if(gap(X.lo)){out.turn=X.lo;this.lastTurn=X.lo.t}X.dir=1;X.hi={t,v:lv}}
     return out}
   _mask(GW,GH,fx,fy){if(!this.dot)return null;const M=new Uint8Array(GW*GH),r=this.P*2.2;
     const x0=Math.max(0,Math.floor((this.dot.x-r)/fx)),x1=Math.min(GW,Math.ceil((this.dot.x+r)/fx)),y0=Math.max(0,Math.floor((this.dot.y-r)/fy)),y1=Math.min(GH,Math.ceil((this.dot.y+r)/fy));
