@@ -10,7 +10,7 @@ const work=document.createElement('canvas'),wx=work.getContext('2d',{willReadFre
 const cropC=document.createElement('canvas'),cx=cropC.getContext('2d',{willReadFrequently:true});
 const dC=document.createElement('canvas');dC.width=dC.height=DS;const dx=dC.getContext('2d',{willReadFrequently:true});
 let stream=null,running=false,info=null,infoFrame=null,tr=null,pred=new Predictor(),opts={sens:15,lo:0,hi:100,invert:false,adj:0,useAI:true};
-let lastHash=-1,acts=[],lastT=null,pageKey='',pageTitle='',aiBusy=false,aiNext=0,session=null,ortP=null,frames=0,sent=0,lastStatus=0,rvfc=0;
+let posT=0,lastHash=-1,acts=[],lastT=null,pageKey='',pageTitle='',aiBusy=false,aiNext=0,session=null,ortP=null,frames=0,sent=0,lastStatus=0,rvfc=0;
 // ---------- Handy ----------
 let hk='',hOff=0,hRtt=200,hMode=-1,hOK=false,hErr='',hFail=0,hDone=0,hHold=0,hLimit=null,hLimited=0,hLast=0,hPend=null,hPT=0;
 async function hreq(path,opt){const r=await fetch(HB+path,{method:'GET',...opt,headers:{'X-Connection-Key':hk,'Accept':'application/json',...(opt&&opt.body?{'Content-Type':'application/json'}:{})}});
@@ -36,6 +36,7 @@ function hPump(){if(!hPend)return;const now=Date.now(),wait=Math.max(hHold,hLast
   hLast=now;hSend(m.pos,Math.max(80,m.dur-late))}
 function hSend(pos,dur){sent++;hreq('/hdsp/xpt',{method:'PUT',body:JSON.stringify({position:pos,duration:dur,immediateResponse:true,stopOnTarget:true})})
   .then(j=>{if(j&&j.result!=null&&j.result<0){hFail++;hErr='the Handy rejected a move (result '+j.result+')'}else hDone++}).catch(e=>{hFail++;hErr=e.message})}
+const bar=(pos,on,label)=>chrome.runtime.sendMessage({to:'bg',type:'pos',pos,on,label}).catch(()=>{});
 // ---------- status for the popup ----------
 function status(text,extra){store.set('session',{status:{text,running,limited:hLimited,left:hLimit&&hLimit.rem,strokes:acts.length,sent,done:hDone,fail:hFail,herr:hErr,handy:hOK,key:pageKey,title:pageTitle,t:Date.now(),...(extra||{})}})}
 // ---------- the AI ----------
@@ -84,6 +85,7 @@ function frame(){
   if(opts.useAI&&session&&!aiBusy&&Date.now()>aiNext){aiBusy=true;aiNext=Date.now()+1000;const cw=Math.min(640,Math.round(r.w)),ch=Math.round(cw*r.h/r.w);cropC.width=cw;cropC.height=ch;cx.drawImage(sv,r.x,r.y,r.w,r.h,0,0,cw,ch);
     detect(session,ort,dC,dx,cropC,cw,ch).then(ds=>{const s=W/cw;tr&&tr.setHints(ds.map(q=>({...q,x:q.x*s,y:q.y*s,w:q.w*s,h:q.h*s})),t)}).catch(()=>{}).finally(()=>{aiBusy=false})}
   const o=tr.step(g,W,H,t);
+  if(Date.now()-posT>80){posT=Date.now();const pos=o.live==null?null:opts.lo+(opts.hi-opts.lo)*o.live/100;bar(pos,o.on,o.on?'Live · tracking':'Live · looking for movement…')}
   if(o.cut){pred.reset();status('Scene cut — looking for the movement again…');return}
   if(o.turn){const pos=Math.round(opts.lo+(opts.hi-opts.lo)*o.turn.v/100),at=Math.round(o.turn.t*1000);
     if(!acts.length||at>acts[acts.length-1].at+40)acts.push({at,pos});
@@ -109,7 +111,9 @@ async function replay(key){
   const err=await hConnect();if(!hOK){status('Handy: '+err);return}
   try{await hSetMode(1);const fd=new FormData();fd.append('file',new Blob([JSON.stringify({version:'1.0',inverted:false,range:100,actions:s.actions})],{type:'application/json'}),'script.funscript');
     const u=await fetch(HUP,{method:'POST',body:fd});if(!u.ok)throw new Error('upload '+u.status);const uj=await u.json();await hreq('/hssp/setup',{method:'PUT',body:JSON.stringify({url:uj.url})});
-    rp={key,playing:false,lastT:0};pageKey=key;status('Playing the saved script with the Handy — press play on the video.',{replay:true})}catch(e){status('Handy: '+e.message)}}
+    rp={key,playing:false,lastT:0,acts:s.actions};replayBar();pageKey=key;status('Playing the saved script with the Handy — press play on the video.',{replay:true})}catch(e){status('Handy: '+e.message)}}
+function replayBar(){if(!rp)return;if(info){const A=rp.acts,t=vt(info)*1000;let pos=null;if(A.length){let i=A.findIndex(a=>a.at>t);if(i<=0)pos=i===0?A[0].pos:A[A.length-1].pos;else{const a=A[i-1],b=A[i];pos=a.pos+(b.pos-a.pos)*(t-a.at)/Math.max(1,b.at-a.at)}}
+  bar(pos,!info.paused,info.paused?'Saved script · paused':'Saved script · Handy in sync')}setTimeout(replayBar,80)}
 async function replayStop(){if(!rp)return;const was=rp;rp=null;try{if(was.playing)await hreq('/hssp/stop',{method:'PUT'})}catch(e){}}
 async function onVideo(){
   if(!rp||!info||running)return;const t=vt(info);

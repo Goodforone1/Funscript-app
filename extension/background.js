@@ -23,6 +23,8 @@ chrome.runtime.onMessage.addListener((m,sender,reply)=>{
           chrome.tabs.sendMessage(m.tabId,{to:'page',type:'start'}).catch(()=>{});await chrome.storage.session.set({tabId:m.tabId})}
         if(await chrome.offscreen.hasDocument())await chrome.runtime.sendMessage({...m,to:'off'}).catch(()=>{});
         reply({ok:true});
+      }else if(m.type==='pos'){
+        const {tabId}=await chrome.storage.session.get('tabId');if(tabId)chrome.tabs.sendMessage(tabId,{...m,to:'page'}).catch(()=>{});reply({ok:true});
       }else if(m.type==='store'){
         const A=chrome.storage[m.area];reply(m.op==='get'?(await A.get(m.keys)):(await A.set(m.data),{ok:true}));
       }else if(m.type==='download'){
