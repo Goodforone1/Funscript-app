@@ -12,9 +12,13 @@ const dC=document.createElement('canvas');dC.width=dC.height=DS;const dx=dC.getC
 let stream=null,running=false,info=null,infoFrame=null,tr=null,pred=new Predictor(),opts={sens:15,lo:0,hi:100,invert:false,adj:0,useAI:true};
 let lastHash=-1,acts=[],lastT=null,pageKey='',pageTitle='',aiBusy=false,aiNext=0,session=null,ortP=null,frames=0,sent=0,lastStatus=0,rvfc=0;
 // ---------- Handy ----------
-let hk='',hOff=0,hRtt=200,hMode=-1,hOK=false,hErr='',hFail=0,hDone=0,hHold=0;
+let hk='',hOff=0,hRtt=200,hMode=-1,hOK=false,hErr='',hFail=0,hDone=0,hHold=0,hLimit=null,hLimited=0,hLast=0,hPend=null,hPT=0;
 async function hreq(path,opt){const r=await fetch(HB+path,{method:'GET',...opt,headers:{'X-Connection-Key':hk,'Accept':'application/json',...(opt&&opt.body?{'Content-Type':'application/json'}:{})}});
-  if(r.status===429){hHold=Date.now()+1500;throw new Error('too many moves per second (Handy server limit)')}
+  // the Handy servers only take so many requests: read what they say is left and wait when told to
+  const rem=+(r.headers.get('x-ratelimit-remaining')??NaN),rst=+(r.headers.get('x-ratelimit-reset')??NaN),ra=+(r.headers.get('retry-after')??NaN);
+  const resetMs=!isNaN(rst)?(rst>1e12?rst-Date.now():rst>1e9?rst*1000-Date.now():rst>1000?rst:rst*1000):NaN;
+  if(!isNaN(rem)){hLimit={rem,resetMs,at:Date.now()};if(rem<=1&&resetMs>0)hHold=Date.now()+resetMs}
+  if(r.status===429){hHold=Date.now()+(!isNaN(ra)?ra*1000:resetMs>0?resetMs:3000);hLimited++;throw new Error('the Handy servers are limiting how many moves can be sent; waiting '+Math.round((hHold-Date.now())/1000)+' s')}
   let j=null;try{j=await r.json()}catch(e){}
   if(!r.ok)throw new Error('Handy server answered '+r.status+(j&&j.error?': '+(j.error.message||j.error.name||JSON.stringify(j.error)):''));
   if(j&&j.error)throw new Error((j.error.message||j.error.name||'error')+(j.error.code!=null?' ('+j.error.code+')':''));
@@ -25,10 +29,15 @@ async function hConnect(){
     let best=null;for(let i=0;i<5;i++){const t0=Date.now(),j=await hreq('/servertime'),t1=Date.now(),rtt=t1-t0;if(!best||rtt<best.rtt)best={rtt,off:j.serverTime+rtt/2-t1}}
     hOff=best.off;hRtt=best.rtt;hOK=true;return ''}catch(e){return 'Could not reach the Handy ('+e.message+')'}}
 async function hSetMode(m){if(hMode===m)return;const j=await hreq('/mode',{method:'PUT',body:JSON.stringify({mode:m})});if(j&&j.result!=null&&j.result<0)throw new Error('the Handy refused live mode (result '+j.result+')');hMode=m}
-function hMove(pos,dur){if(!hOK||Date.now()<hHold)return;sent++;hreq('/hdsp/xpt',{method:'PUT',body:JSON.stringify({position:pos,duration:dur,immediateResponse:true,stopOnTarget:true})})
+function hMove(pos,dur){if(!hOK)return;hPend={pos,dur,made:Date.now()};hPump()}
+function hPump(){if(!hPend)return;const now=Date.now(),wait=Math.max(hHold,hLast+240)-now;
+  if(wait>0){clearTimeout(hPT);hPT=setTimeout(hPump,wait);return}
+  const m=hPend;hPend=null;const late=now-m.made;if(late>m.dur)return; // too late to matter: skip it
+  hLast=now;hSend(m.pos,Math.max(80,m.dur-late))}
+function hSend(pos,dur){sent++;hreq('/hdsp/xpt',{method:'PUT',body:JSON.stringify({position:pos,duration:dur,immediateResponse:true,stopOnTarget:true})})
   .then(j=>{if(j&&j.result!=null&&j.result<0){hFail++;hErr='the Handy rejected a move (result '+j.result+')'}else hDone++}).catch(e=>{hFail++;hErr=e.message})}
 // ---------- status for the popup ----------
-function status(text,extra){store.set('session',{status:{text,running,strokes:acts.length,sent,done:hDone,fail:hFail,herr:hErr,handy:hOK,key:pageKey,title:pageTitle,t:Date.now(),...(extra||{})}})}
+function status(text,extra){store.set('session',{status:{text,running,limited:hLimited,left:hLimit&&hLimit.rem,strokes:acts.length,sent,done:hDone,fail:hFail,herr:hErr,handy:hOK,key:pageKey,title:pageTitle,t:Date.now(),...(extra||{})}})}
 // ---------- the AI ----------
 function loadAI(){if(session)return Promise.resolve(session);if(ortP)return ortP;
   ortP=(async()=>{await new Promise((ok,no)=>{const s=document.createElement('script');s.src='ort.wasm.min.js';s.onload=ok;s.onerror=()=>no(new Error('runtime'));document.head.appendChild(s)});
@@ -55,7 +64,7 @@ async function start(streamId,o){
   catch(e){status('Could not watch this tab: '+e.message);return}
   sv.srcObject=stream;await sv.play().catch(()=>{});running=true;acts=[];sent=0;frames=0;tr=new Tracker({sens:opts.sens,invert:opts.invert,needAI:false});pred.reset();
   stream.getVideoTracks()[0].addEventListener('ended',()=>stop());
-  hErr='';hFail=0;hDone=0;let err=await hConnect();if(hOK)try{await hSetMode(2)}catch(e){hOK=false;err=e.message}
+  hErr='';hFail=0;hDone=0;hLimited=0;hHold=0;hLast=0;hPend=null;let err=await hConnect();if(hOK)try{await hSetMode(2)}catch(e){hOK=false;err=e.message}
   if(err)hErr=err;status(hOK?'Watching… the Handy will follow once strokes are found.':('Watching… making the script. Handy: '+(err||'not connected')+'.'));
   if(opts.useAI)loadAI().catch(()=>{});
   loop();

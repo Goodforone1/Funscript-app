@@ -23,7 +23,7 @@ $('go').onclick=async()=>{
 $('stop').onclick=()=>chrome.runtime.sendMessage({to:'bg',type:'stop'});
 function render(s){
   const run=!!(s&&s.running&&Date.now()-s.t<5000);$('go').disabled=run;$('stop').disabled=!run;
-  if(s)$('st').innerHTML=`<b>${run?'Live':'Idle'}</b> · ${esc(s.text||'')}`+(run?`<br>${s.strokes} stroke points${s.handy?` · ${s.done||0} of ${s.sent} Handy moves went through`:''}`:'')+(s.herr?`<br><span class="err">Handy: ${esc(s.herr)}${s.fail?` (${s.fail} failed)`:''}</span>`:'');
+  if(s)$('st').innerHTML=`<b>${run?'Live':'Idle'}</b> · ${esc(s.text||'')}`+(run?`<br>${s.strokes} stroke points${s.handy?` · ${s.done||0} of ${s.sent} Handy moves went through`:''}`:'')+(s.herr?`<br><span class="err">Handy: ${esc(s.herr)}${s.fail?` (${s.fail} failed)`:''}</span>`:'')+(run&&s.left!=null?`<br><small>Handy server: ${s.left} requests left right now</small>`:'');
   $('lvl').style.width=(s&&s.live!=null&&run?s.live:0)+'%';$('pstop').hidden=!(s&&s.replay);
 }
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
