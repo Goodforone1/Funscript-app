@@ -29,6 +29,7 @@ small{color:var(--mute)}
     <small id="hst">The Handy follows live while you watch. Find the key in the Handy app.</small>
   </div>
   <div class="card">
+    <label class="row">Handy follows <select id="follow"><option value="speed">Speed and size (smoother)</option><option value="strokes">Each stroke end (exact, but fragile)</option></select></label>
     <label class="s">Stroke range low<input type="range" id="lo" min="0" max="50" value="0"><output id="olo">0</output></label>
     <label class="s">Stroke range high<input type="range" id="hi" min="50" max="100" value="100"><output id="ohi">100</output></label>
     <label class="s">Sensitivity<input type="range" id="sens" min="5" max="40" value="15"><output id="osens">15</output></label>

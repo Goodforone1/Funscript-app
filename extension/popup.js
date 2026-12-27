@@ -4,12 +4,12 @@ const OPTS=['lo','hi','sens','adj'];let tab=null;
 async function init(){
   [tab]=await chrome.tabs.query({active:true,currentWindow:true});
   const s=await chrome.storage.local.get(['hkey','opts']);$('hkey').value=s.hkey||'';
-  const o=s.opts||{};for(const k of OPTS)if(o[k]!=null)$(k).value=o[k];$('invert').checked=!!o.invert;$('useAI').checked=o.useAI!==false;
+  const o=s.opts||{};for(const k of OPTS)if(o[k]!=null)$(k).value=o[k];$('invert').checked=!!o.invert;$('useAI').checked=o.useAI!==false;$('follow').value=o.follow||'speed';
   for(const k of OPTS){$('o'+k).textContent=$(k).value;$(k).oninput=()=>{$('o'+k).textContent=$(k).value;saveOpts()}}
-  $('invert').onchange=saveOpts;$('useAI').onchange=saveOpts;
+  $('invert').onchange=saveOpts;$('follow').onchange=saveOpts;$('useAI').onchange=saveOpts;
   render((await chrome.storage.session.get('status')).status);showSaved();
 }
-function opts(){const o={};for(const k of OPTS)o[k]=+$(k).value;o.invert=$('invert').checked;o.useAI=$('useAI').checked;return o}
+function opts(){const o={};for(const k of OPTS)o[k]=+$(k).value;o.invert=$('invert').checked;o.useAI=$('useAI').checked;o.follow=$('follow').value;return o}
 function saveOpts(){const o=opts();chrome.storage.local.set({opts:o});chrome.runtime.sendMessage({to:'bg',type:'opts',opts:o})}
 $('hsave').onclick=async()=>{await chrome.storage.local.set({hkey:$('hkey').value.trim()});$('hst').textContent='Saved. It connects when you tap Start or Play.'};
 $('go').onclick=async()=>{

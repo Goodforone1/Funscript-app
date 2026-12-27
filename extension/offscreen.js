@@ -9,8 +9,8 @@ const store={get:(area,keys)=>chrome.runtime.sendMessage({to:'bg',type:'store',o
 const work=document.createElement('canvas'),wx=work.getContext('2d',{willReadFrequently:true});
 const cropC=document.createElement('canvas'),cx=cropC.getContext('2d',{willReadFrequently:true});
 const dC=document.createElement('canvas');dC.width=dC.height=DS;const dx=dC.getContext('2d',{willReadFrequently:true});
-let stream=null,running=false,info=null,infoFrame=null,tr=null,pred=new Predictor(),opts={sens:15,lo:0,hi:100,invert:false,adj:0,useAI:true};
-let posT=0,lastHash=-1,acts=[],lastT=null,pageKey='',pageTitle='',aiBusy=false,aiNext=0,session=null,ortP=null,frames=0,sent=0,lastStatus=0,rvfc=0;
+let stream=null,running=false,info=null,infoFrame=null,tr=null,pred=new Predictor(),opts={sens:15,lo:0,hi:100,invert:false,adj:0,useAI:true,follow:'speed'};
+let aiOn='',aiMs=0,osc=null,posT=0,lastHash=-1,acts=[],lastT=null,pageKey='',pageTitle='',aiBusy=false,aiNext=0,session=null,ortP=null,frames=0,sent=0,lastStatus=0,rvfc=0;
 // ---------- Handy ----------
 let hk='',hOff=0,hRtt=200,hMode=-1,hOK=false,hErr='',hFail=0,hDone=0,hHold=0,hLimit=null,hLimited=0,hLast=0,hPend=null,hPT=0;
 async function hreq(path,opt){const r=await fetch(HB+path,{method:'GET',...opt,headers:{'X-Connection-Key':hk,'Accept':'application/json',...(opt&&opt.body?{'Content-Type':'application/json'}:{})}});
@@ -41,9 +41,12 @@ const bar=(pos,on,label)=>chrome.runtime.sendMessage({to:'bg',type:'pos',pos,on,
 function status(text,extra){store.set('session',{status:{text,running,limited:hLimited,left:hLimit&&hLimit.rem,strokes:acts.length,sent,done:hDone,fail:hFail,herr:hErr,handy:hOK,key:pageKey,title:pageTitle,t:Date.now(),...(extra||{})}})}
 // ---------- the AI ----------
 function loadAI(){if(session)return Promise.resolve(session);if(ortP)return ortP;
-  ortP=(async()=>{await new Promise((ok,no)=>{const s=document.createElement('script');s.src='ort.wasm.min.js';s.onload=ok;s.onerror=()=>no(new Error('runtime'));document.head.appendChild(s)});
+  ortP=(async()=>{await new Promise((ok,no)=>{const s=document.createElement('script');s.src='ort.webgpu.min.js';s.onload=ok;s.onerror=()=>no(new Error('runtime'));document.head.appendChild(s)});
     ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=chrome.runtime.getURL('/');
-    const buf=await (await fetch(chrome.runtime.getURL('nudenet.onnx'))).arrayBuffer();session=await ort.InferenceSession.create(new Uint8Array(buf),{executionProviders:['wasm']});return session})().catch(e=>{ortP=null;throw e});return ortP}
+    const buf=await (await fetch(chrome.runtime.getURL('nudenet.onnx'))).arrayBuffer();const model=new Uint8Array(buf);
+    // use the graphics card when there is one: the AI then runs several times a second instead of once
+    if(navigator.gpu)try{session=await ort.InferenceSession.create(model,{executionProviders:['webgpu']});aiOn='graphics card';return session}catch(e){}
+    session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});aiOn='processor';return session})().catch(e=>{ortP=null;throw e});return ortP}
 // ---------- the page's video ----------
 chrome.runtime.onMessage.addListener((m,sender)=>{
   if(m.to!=='off')return;
@@ -63,7 +66,7 @@ async function start(streamId,o){
   if(running)return;Object.assign(opts,o||{});replayStop();
   try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:streamId,maxFrameRate:30,maxWidth:1920,maxHeight:1080}}})}
   catch(e){status('Could not watch this tab: '+e.message);return}
-  sv.srcObject=stream;await sv.play().catch(()=>{});running=true;acts=[];sent=0;frames=0;tr=new Tracker({sens:opts.sens,invert:opts.invert,needAI:false});pred.reset();
+  sv.srcObject=stream;await sv.play().catch(()=>{});running=true;acts=[];sent=0;frames=0;osc=null;aiMs=0;aiNext=0;tr=new Tracker({sens:opts.sens,invert:opts.invert,needAI:false});pred.reset();
   stream.getVideoTracks()[0].addEventListener('ended',()=>stop());
   hErr='';hFail=0;hDone=0;hLimited=0;hHold=0;hLast=0;hPend=null;let err=await hConnect();if(hOK)try{await hSetMode(2)}catch(e){hOK=false;err=e.message}
   if(err)hErr=err;status(hOK?'Watching… the Handy will follow once strokes are found.':('Watching… making the script. Handy: '+(err||'not connected')+'.'));
@@ -82,9 +85,11 @@ function frame(){
   {let h=0;for(let i=0;i<g.length;i+=97)h+=g[i];if(Math.abs(h-lastHash)<1e-3){return}lastHash=h} // same picture as last time: nothing new to track
   const t=vt(info)-.08;frames++; // the tab's picture reaches us a little after the page shows it
   // the AI looks about once a second (helps find where the sex is, and which way is "in")
-  if(opts.useAI&&session&&!aiBusy&&Date.now()>aiNext){aiBusy=true;aiNext=Date.now()+1000;const cw=Math.min(640,Math.round(r.w)),ch=Math.round(cw*r.h/r.w);cropC.width=cw;cropC.height=ch;cx.drawImage(sv,r.x,r.y,r.w,r.h,0,0,cw,ch);
-    detect(session,ort,dC,dx,cropC,cw,ch).then(ds=>{const s=W/cw;tr&&tr.setHints(ds.map(q=>({...q,x:q.x*s,y:q.y*s,w:q.w*s,h:q.h*s})),t)}).catch(()=>{}).finally(()=>{aiBusy=false})}
+  // the AI looks as often as it can keep up (several times a second on a graphics card), using at most about a third of the time
+  if(opts.useAI&&session&&!aiBusy&&Date.now()>aiNext){aiBusy=true;const a0=performance.now();const cw=Math.min(640,Math.round(r.w)),ch=Math.round(cw*r.h/r.w);cropC.width=cw;cropC.height=ch;cx.drawImage(sv,r.x,r.y,r.w,r.h,0,0,cw,ch);
+    detect(session,ort,dC,dx,cropC,cw,ch).then(ds=>{const s=W/cw;tr&&tr.setHints(ds.map(q=>({...q,x:q.x*s,y:q.y*s,w:q.w*s,h:q.h*s})),t)}).catch(()=>{}).finally(()=>{const ms=performance.now()-a0;aiMs=aiMs?aiMs*.8+ms*.2:ms;aiNext=Date.now()+Math.max(100,Math.min(1000,aiMs*2.5));aiBusy=false})}
   const o=tr.step(g,W,H,t);
+  if(opts.follow==='speed'){follow(o,t);return}
   if(Date.now()-posT>80){posT=Date.now();const pos=o.live==null?null:opts.lo+(opts.hi-opts.lo)*o.live/100;bar(pos,o.on,o.on?'Live · tracking':'Live · looking for movement…')}
   if(o.cut){pred.reset();status('Scene cut — looking for the movement again…');return}
   if(o.turn){const pos=Math.round(opts.lo+(opts.hi-opts.lo)*o.turn.v/100),at=Math.round(o.turn.t*1000);
@@ -92,8 +97,31 @@ function frame(){
     const mv=pred.next(o.turn,t,hRtt/2+30,opts.adj);
     if(mv)hMove(Math.round(opts.lo+(opts.hi-opts.lo)*mv.pos/100),mv.durMs);
     else{const prev=acts[acts.length-2],gap=prev?Math.max(150,Math.min(900,at-prev.at)):300;hMove(Math.round(100-o.turn.v>50?opts.hi:opts.lo),gap)}} // rhythm not known yet: head for the other end at the speed of the last stroke
-  if(Date.now()-lastStatus>700){lastStatus=Date.now();status(o.on?'Tracking'+(hOK?' · Handy following':'')+'.':'Looking for steady movement…',{live:o.live});saveSoon()}
+  if(Date.now()-lastStatus>700){lastStatus=Date.now();status(o.on?'Tracking'+(hOK?' · Handy following':'')+'. AI on '+(aiOn||'…')+'.':'Looking for steady movement…',{live:o.live});saveSoon()}
 }
+// ---------- "follow speed" mode ----------
+// Instead of copying each stroke end it sees (fragile when the picture shakes), the Handy strokes steadily at the
+// speed and size of the movement on screen, and keeps step with the direction the video is going.
+function follow(o,t){
+  const now=Date.now(),R=o.rate,lo=opts.lo,hi=opts.hi;
+  if(R){const c=(lo+hi)/2,a=(hi-lo)*R.size/2;
+    if(!osc)osc={next:0,from:c,to:c,t0:now,dur:1};
+    osc.R=R;osc.Rnow=now;osc.top=c+a;osc.bot=c-a;osc.seen=now}
+  const live=osc&&now-osc.seen<1500;
+  if(live&&now>=osc.next){
+    // head for whichever end the video reaches next, timed to arrive when it does (in step with the video)
+    const R=osc.R,el=(now-osc.Rnow)/1000,P=R.period,nextOf=v=>{let q=v-el;while(q<.12)q+=P;return q};
+    let up=nextOf(R.topIn)<nextOf(R.botIn);if(osc.lastUp===up&&now-osc.t0<P*400)up=!up; // never the same end twice in a row
+    const tin=Math.min(nextOf(up?R.topIn:R.botIn),P*.75),pos=Math.round(up?osc.top:osc.bot),lat=hRtt/2+30;
+    osc.from=oscPos(now);osc.to=pos;osc.t0=now;osc.dur=tin*1000;osc.next=now+Math.max(250,tin*1000);osc.lastUp=up;
+    hMove(pos,Math.max(120,Math.round(tin*1000-lat+(opts.adj||0))));
+    const at=Math.round((t+tin)*1000);if(!acts.length||at>acts[acts.length-1].at+40)acts.push({at,pos})}
+  if(!live&&osc&&now-osc.seen>4000)osc=null;
+  if(now-posT>80){posT=now;bar(live?oscPos(now):null,!!live,live?'Live · following speed':'Live · looking for steady movement…')}
+  if(o.cut){osc=null;status('Scene cut — looking for the movement again…');return}
+  if(now-lastStatus>700){lastStatus=now;status(live?'Following the speed'+(hOK?' · Handy following':'')+'. AI on '+(aiOn||'…')+'.':'Looking for steady movement…',{live:live?oscPos(now):null});saveSoon()}
+}
+const oscPos=now=>{if(!osc)return null;const k=Math.min(1,(now-osc.t0)/Math.max(1,osc.dur));return osc.from+(osc.to-osc.from)*(.5-.5*Math.cos(Math.PI*k))};
 let saveT=0;function saveSoon(){if(Date.now()-saveT<4000||!acts.length||!info)return;saveT=Date.now();save()}
 async function save(){if(!info||!acts.length)return;pageKey=keyOf(info);pageTitle=info.title||'video';
   const all=(await store.get('local','scripts')).scripts||{};const prev=all[pageKey];

@@ -11,7 +11,7 @@ class Tracker{
   reset(full){
     this.prev=null;this.prevSmall=null;this.heat=null;this.eAvg=0;
     this.dot=null;this.P=0;this.win=null;this.patchPrev=null;
-    this.cxx=1e-3;this.cxy=0;this.cyy=1e-3;this.ax={x:0,y:1};this.sig=0;this.sigS=0;this.spd=0;this.hist=[];this.live=null;this.lastTurn=-9;
+    this.cxx=1e-3;this.cxy=0;this.cyy=1e-3;this.ax={x:0,y:1};this.sig=0;this.sigS=0;this.spd=0;this.hist=[];this.tv=[];this.rate=null;this.live=null;this.lastTurn=-9;
     this.n=0;this.cand=null;this.candN=0;this.lens=[];this.flip=1;this.x=null;this.on=false;
     if(full)this.hints=[];
   }
@@ -77,9 +77,10 @@ class Tracker{
     // a small wobble stays small instead of being stretched to a full stroke
     this.sigS+=(this.sig-this.sigS)*.35;
     this.hist.push(this.sigS);if(this.hist.length>180)this.hist.shift();
+    this.tv.push([t,this.sigS]);while(this.tv.length&&t-this.tv[0][0]>4.5)this.tv.shift();if(this.n%4===0)this.rate=this._rate(t,Pp);
     {const lo=Math.min(...this.hist),hi=Math.max(...this.hist),span=Math.max(hi-lo,Pp*.45),mid=(hi+lo)/2;this.live=hi-lo>.6?cl(50-100*(this.sigS-mid)/span,0,100):null}
     const lively=this.spd>Pp*.004,aiOK=!this.o.needAI||!this.hints.length||this.hints.some(q=>t-q.t<4&&Math.hypot(q.x+q.w/2-this.dot.x,q.y+q.h/2-this.dot.y)<Math.max(q.w,q.h)*.9+Pp);
-    this.on=lively&&aiOK&&ok;out.on=this.on;out.dot=this.dot;out.axis=this.ax;
+    this.on=lively&&aiOK&&ok;out.on=this.on;out.dot=this.dot;out.axis=this.ax;out.rate=this.on?this.rate:null;
     if(!this.on||this.live==null){this.x=null;return out}
     let lv=this.flip<0?100-this.live:this.live;if(this.o.invert)lv=100-lv;out.live=lv;
     // stroke ends as they happen
@@ -90,6 +91,31 @@ class Tracker{
     if(X.dir>=0&&lv<X.hi.v-hy){if(gap(X.hi)){out.turn=X.hi;this.lastTurn=X.hi.t}X.dir=-1;X.lo={t,v:lv}}
     else if(X.dir<=0&&lv>X.lo.v+hy){if(gap(X.lo)){out.turn=X.lo;this.lastTurn=X.lo.t}X.dir=1;X.hi={t,v:lv}}
     return out}
+  // how fast and how big the back-and-forth is over the last few seconds (for "follow speed" mode):
+  // {period (s, one full stroke), size (0-1), dir (which way the video is going right now)} or null if there's no steady rhythm
+  _rate(t,Pp){const A=this.tv;if(A.length<20||A[A.length-1][0]-A[0][0]<2)return null;
+    const F=20,t0=A[A.length-1][0]-4,N=Math.round(4*F),x=new Float32Array(N);let j=0;
+    for(let i=0;i<N;i++){const ti=t0+i/F;while(j<A.length-2&&A[j+1][0]<ti)j++;const a=A[j],b=A[j+1]||a;x[i]=ti<=a[0]?a[1]:a[1]+(b[1]-a[1])*Math.min(1,(ti-a[0])/Math.max(1e-3,b[0]-a[0]))}
+    // take out slow drift
+    let m=0;for(let i=0;i<N;i++)m+=x[i];m/=N;let sl=0,den=0;for(let i=0;i<N;i++){sl+=(i-N/2)*(x[i]-m);den+=(i-N/2)**2}sl/=den;
+    for(let i=0;i<N;i++)x[i]-=m+sl*(i-N/2);
+    let e0=0;for(let i=0;i<N;i++)e0+=x[i]*x[i];if(e0<=0)return null;
+    let best=0,lag=0;const ac=[];for(let L=4;L<=50;L++){let s=0;for(let i=L;i<N;i++)s+=x[i]*x[i-L];ac[L]=s/e0*N/(N-L)}
+    for(let L=5;L<50;L++)if(ac[L]>ac[L-1]&&ac[L]>=ac[L+1]&&ac[L]>best){best=ac[L];lag=L}
+    // two or three strokes later it lines up again too: take the first good match, that's one stroke
+    for(let L=5;L<lag;L++)if(ac[L]>ac[L-1]&&ac[L]>=ac[L+1]&&ac[L]>=best*.8){best=ac[L];lag=L;break}
+    // a real back-and-forth swings the other way half a stroke later; drifting shake doesn't
+    if(best<.3||!lag||lag<8)return null;{const h=Math.round(lag/2);if(!(ac[h]<-.15))return null}
+    const s=[...x].sort((a,b)=>a-b),span=s[Math.floor(N*.92)]-s[Math.floor(N*.08)];
+    // too small to be a stroke, or the movement has stopped in the last moment
+    if(span<Pp*.18)return null;{const k=Math.max(12,Math.round(lag*.9));let a=1e9,b=-1e9;for(let i=N-k;i<N;i++){a=Math.min(a,x[i]);b=Math.max(b,x[i])}if(b-a<span*.45)return null}
+    // where in the stroke we are now: fit a wave of that speed to the last couple of strokes, then work out
+    // how long until the next top and the next bottom
+    const lagF=lag+(()=>{const a=ac[lag-1],b=ac[lag],c=ac[lag+1],d=a-2*b+c;return d<0?cl(.5*(a-c)/d,-.5,.5):0})(); // between samples
+    const w=2*Math.PI/lagF,K=Math.min(N,Math.max(16,Math.round(lagF)));let ca=0,sa=0;for(let i=N-K;i<N;i++){const p=w*(i-(N-1));ca+=x[i]*Math.cos(p);sa+=x[i]*Math.sin(p)}
+    const ph=Math.atan2(sa,ca)-w*3.2,wrap=a=>((a%(2*Math.PI))+2*Math.PI)%(2*Math.PI),maxIn=wrap(ph)/w/F,minIn=wrap(ph+Math.PI)/w/F;
+    const sg=(this.flip<0?-1:1)*(this.o.invert?-1:1); // the signal going up means the script going down (unless flipped)
+    return {period:lagF/F,size:cl(span/(Pp*.6),.25,1),topIn:sg>0?minIn:maxIn,botIn:sg>0?maxIn:minIn,at:t,sure:best}}
   _mask(GW,GH,fx,fy){if(!this.dot)return null;const M=new Uint8Array(GW*GH),r=this.P*2.2;
     const x0=Math.max(0,Math.floor((this.dot.x-r)/fx)),x1=Math.min(GW,Math.ceil((this.dot.x+r)/fx)),y0=Math.max(0,Math.floor((this.dot.y-r)/fy)),y1=Math.min(GH,Math.ceil((this.dot.y+r)/fy));
     for(let y=y0;y<y1;y++)M.fill(1,y*GW+x0,y*GW+x1);return (x1-x0)*(y1-y0)>GW*GH*.7?null:M}
