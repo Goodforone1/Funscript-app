@@ -63,7 +63,7 @@ chrome.runtime.onMessage.addListener((m,sender)=>{
 const vt=m=>m.paused?m.t:m.t+(Date.now()-m.at)/1000*(m.rate||1);
 // ---------- live ----------
 async function start(streamId,o){
-  if(running)return;Object.assign(opts,o||{});replayStop();
+  if(running)return;Object.assign(opts,o||{});await paceEnd();replayStop();
   try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:streamId,maxFrameRate:30,maxWidth:1920,maxHeight:1080}}})}
   catch(e){status('Could not watch this tab: '+e.message);return}
   sv.srcObject=stream;await sv.play().catch(()=>{});running=true;acts=[];sent=0;frames=0;osc=null;aiMs=0;aiNext=0;tr=new Tracker({sens:opts.sens,invert:opts.invert,needAI:false});pred.reset();
@@ -135,7 +135,7 @@ async function stop(){if(!running)return;running=false;if(rvfc&&sv.cancelVideoFr
 // ---------- playing a saved script in perfect sync (rewatching) ----------
 let rp=null,rpMsg='';
 async function replay(key){
-  if(running)await stop(); // live tracking would block playback
+  await paceEnd();if(running)await stop(); // live tracking would block playback
   replayStop();rpMsg='connecting to the Handy…';
   const all=(await store.get('local','scripts')).scripts||{},s=all[key];if(!s){status('No saved script for this video yet.');return}
   const err=await hConnect();if(!hOK){rpMsg='Handy: '+err;status(rpMsg);return}

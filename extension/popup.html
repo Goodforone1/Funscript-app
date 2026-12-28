@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Funscript Live</title>
 <style>
 :root{--bg:#eef1ec;--panel:#fff;--ink:#1d2a22;--mute:#5c6b61;--accent:#247850;--err:#b3261e}
-*{box-sizing:border-box}body{margin:0;width:340px;font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;width:340px;font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
 main{padding:14px;display:grid;gap:12px}h1{font-size:18px;margin:0}
 .card{background:var(--panel);border-radius:10px;padding:12px;display:grid;gap:8px}
 button{font:inherit;min-height:38px;border-radius:8px;border:1px solid #c9d2cb;background:#f7f9f7;cursor:pointer;padding:0 12px}
@@ -18,6 +18,10 @@ small{color:var(--mute)}
     <div class="row"><button id="go" class="pri">Start on this tab</button><button id="stop" disabled>Stop</button></div>
     <div class="st" id="st">Open a video page, press play, then tap Start.</div>
     <div class="meter" title="Live position"><i id="lvl"></i></div>
+  </div>
+  <div class="card">
+    <b>Comics and pictures</b><small>Floating pace buttons on this page. You read and scroll; tap to change the pace.</small>
+    <div class="row"><button id="pace" class="pri">Show pace buttons</button></div><small class="err" id="pst"></small>
   </div>
   <div class="card" id="saved" hidden>
     <b id="stitle"></b><small id="sinfo"></small>

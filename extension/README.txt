@@ -22,6 +22,14 @@ Use
   5. Next time on the same video: click the icon, "Play with Handy (perfect sync)", then press play.
      "Download script" saves the .funscript file.
 
+Comics and pictures (pace buttons)
+  1. Open the page, click the icon, then "Show pace buttons".
+  2. Tap Pause, Slow, Medium, Fast or Build up while you read. - and + change the speed. Alt+1 to 5 also work.
+     Drag the panel by its title to move it.
+  The buttons don't read, save or download the page. The Handy stops when you change tab, go to another page,
+  close the panel, or nothing happens for 5 minutes. If your computer crashes, sleeps or loses internet, stop it with the
+  button on the Handy.
+
 Tips
   - Live tracking can't see ahead on a website, so it predicts the next stroke from the rhythm. If the
     Handy runs early or late, move the Timing slider. Playing back a saved script is always in sync.
