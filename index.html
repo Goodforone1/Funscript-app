@@ -222,14 +222,14 @@ details[open]{display:grid;gap:10px}
       <div class="ctl"><label for="cint">Stroke speed<output id="cintv">100%</output></label><input type="range" id="cint" min="50" max="140" step="5" value="100"></div>
       <div class="row"><label for="clay" class="time">Layout</label><select id="clay"><option value="auto">Work it out</option><option value="strip">One long strip</option><option value="page">Separate pages</option></select><button id="cadd">Add pages</button><button id="cload2">New comic</button></div>
       <p id="cinfo"></p>
-      <div class="row"><button id="cauto">Guess the pace (AI)</button><button id="cstop" hidden>Stop</button></div>
+      <div class="row"><button id="cauto">Guess the pace (AI)</button><button id="cstop" hidden>Stop</button><select id="ccatch" aria-label="How much it catches"><option value="careful">Only when sure</option><option value="normal" selected>Normal</option><option value="more">Catch more</option></select></div>
       <p class="hint">Runs on this device; no pictures are sent anywhere. It's a rough first pass, so check it and fix what's off. Paces you set yourself are kept.</p>
       <div class="row"><button id="cgo0" class="pri">Play from start</button><button id="cdl" disabled>Download .funscript</button><button id="ccopy" disabled>Copy script</button></div>
       <p class="hint">Stroke min, stroke max and the sync delay come from the Handy tab.</p>
     </div>
     <div id="cholder"><div id="cstrip"><div id="cpages"></div><div id="cpanels"></div></div></div>
     <div id="ctag"><div class="cpaces"><button data-p="pause">Pause</button><button data-p="slow">Slow</button><button data-p="medium">Medium</button><button data-p="fast">Fast</button><button data-p="build">Build up</button><button data-p="same">Same</button></div>
-      <div class="cacts"><button id="cgo" class="pri" disabled>Play here</button><button id="cundo" disabled>Undo</button><button id="cmerge" disabled aria-label="Join with the panel above">Join up</button><button id="ccut" disabled>Split</button></div></div>
+      <div class="cacts"><button id="cgo" class="pri" disabled>Play here</button><button id="cundo" disabled>Undo</button><button id="cmerge" disabled aria-label="Join with the panel above">Join up</button><button id="ccut" disabled>Split</button></div><button id="cscene" aria-pressed="false">Mark a scene: start here</button></div>
   </div>
   <div class="cset" id="csavedh" hidden><b>Saved comics</b><div id="csaved"></div></div>
 </section>
@@ -2361,6 +2361,6 @@ function msg(t){$('msg').textContent=t}
 
 }
 </script>
-<script src="comic.js"></script>
+<script src="comic.js?v=3"></script>
 </body>
 </html>

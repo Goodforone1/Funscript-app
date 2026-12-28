@@ -57,7 +57,7 @@ async function add(files,fresh){
     sel=0;show();say(`${pages.length} page${pages.length===1?'':'s'}, ${panels.length} panels found${bad?`, ${bad} page${bad===1?'':'s'} skipped`:''}. Tap a pace for the first panel.`);
   }catch(e){say(e.message==='image'?'Those pages could not be opened.':e.message||'That file could not be opened.')}
   finally{busy=false;$('cload').disabled=$('cadd').disabled=false}}
-function clearPages(){pages.forEach(p=>URL.revokeObjectURL(p.url));pages=[];panels=[];sel=-1}
+function clearPages(){scA=-1;scUI();pages.forEach(p=>URL.revokeObjectURL(p.url));pages=[];panels=[];sel=-1}
 function findPanels(){
   const rs=pages.map(p=>p.r).sort((a,b)=>a-b),strip=$('clay').value==='auto'?rs[rs.length>>1]>1.9:$('clay').value==='strip';
   const groups=[];let y=0;for(const p of pages){const g={y,flat:p.flat,k:p.r/p.flat.length};y+=p.r;if(strip&&groups.length)groups[groups.length-1].push(g);else groups.push([g])}
@@ -85,7 +85,11 @@ $('cpanels').onclick=e=>{const b=e.target.closest('[data-i]');if(b&&!playing())p
 $('ctag').onclick=e=>{const b=e.target.closest('[data-p]');if(!b||sel<0)return;mark();panels[sel].p=b.dataset.p==='same'?null:b.dataset.p;panels[sel].g=0;panels[sel].u=1;if(sel<panels.length-1)pick(sel+1,true);else draw()};
 $('cundo').onclick=()=>{const u=undo.pop();if(u){const [p,s]=JSON.parse(u);panels=p;pick(s,true)}};
 $('cmerge').onclick=()=>{if(sel<1)return;mark();panels[sel-1].b=panels[sel].b;panels.splice(sel,1);pick(sel-1)};
-$('ccut').onclick=()=>{if(sel<0)return;const p=panels[sel],m=(p.a+p.b)/2;mark();panels.splice(sel,1,{a:p.a,b:m,p:p.p},{a:m,b:p.b,p:null});draw()};
+$('ccut').onclick=()=>{if(sel<0)return;const p=panels[sel],m=(p.a+p.b)/2;mark();panels.splice(sel,1,{...p,b:m},{...p,a:m,p:null,g:0,u:0});draw()};
+let scA=-1;const scUI=()=>{$('cscene').textContent=scA<0?'Mark a scene: start here':'Scene ends here';$('cscene').setAttribute('aria-pressed',scA>=0)};
+$('cscene').onclick=()=>{if(sel<0)return;if(scA<0){scA=sel;scUI();say('Start is panel '+(sel+1)+'. Tap the last panel of the scene, then “Scene ends here”.');return}
+  const a=Math.min(scA,sel),b=Math.max(scA,sel),n=b-a+1;scA=-1;scUI();mark();for(let i=a;i<=b;i++){const f=n>1?(i-a)/(n-1):0;Object.assign(panels[i],{p:n<4?(i===b?'fast':'medium'):f<.25?'slow':f<.5?'medium':f<.72?'build':'fast',u:1,g:0})}
+  if(b+1<panels.length&&!panels[b+1].p)panels[b+1].p='pause';pick(b,true);say(`Panels ${a+1} to ${b+1} now go from slow to fast. Change any you like.`)};
 $('cload').onclick=$('cload2').onclick=()=>{$('cfile').dataset.fresh='1';$('cfile').value='';$('cfile').click()};
 $('cadd').onclick=()=>{$('cfile').dataset.fresh='';$('cfile').value='';$('cfile').click()};
 $('cfile').onchange=e=>{if(e.target.files.length)add(e.target.files,!!e.target.dataset.fresh)};
@@ -96,35 +100,48 @@ $('ctitle').oninput=()=>{title=$('ctitle').value.trim()||'comic'};
 // ---------- guessing the pace ----------
 // 1) the on-device detector says what kind of panel it is, 2) how busy the drawing is (speed lines, impact) nudges it,
 // 3) where the panel sits in its scene decides between steady, build up and fast.
-const LV={none:0,tease:1,sex:2,contact:3};
-function levelOf(r){const m=r[14],e=Math.max(r[4],r[6]),b=Math.max(r[2],r[3]),f=Math.max(r[1],r[12]);if(m>.25&&(e>.25||f>.3))return LV.contact;if(m>.3||e>.35)return LV.sex;return b>.35?LV.tease:LV.none}
+const LV={none:0,tease:1,sex:2,contact:3},CATCH={careful:1,normal:.55,more:.3}; // how sure it has to be; drawn art scores much lower than photos
+function levelOf(r,k){const m=r[14],e=Math.max(r[4],r[6]),b=Math.max(r[2],r[3]),f=Math.max(r[1],r[12]),soft=Math.max(r[13],r[16],r[17],r[0]);
+  if(m>.25*k&&(e>.25*k||f>.3))return LV.contact;if(m>.3*k||e>.35*k||(b>.5*k&&m+e>.3*k))return LV.sex;return b>.35*k||soft>.7*k?LV.tease:LV.none}
 function busyness(c){const w=96,h=Math.max(8,Math.round(96*c.height/c.width)),q=document.createElement('canvas');q.width=w;q.height=h;const x=q.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data,g=i=>d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;let s=0;
   for(let y=1;y<h;y++)for(let i=1;i<w;i++){const k=y*w+i,v=g(k);if(Math.abs(v-g(k-1))+Math.abs(v-g(k-w))>50)s++}return s/((w-1)*(h-1))}
-function paceFrom(L,E){ // L: level per panel, E: busyness per panel -> pace per panel
+function paceFrom(L,E,gap){ // L: level per panel, E: busyness per panel -> pace per panel
   const n=L.length,on=L.map(v=>v>0),out=Array(n).fill('pause'),act=E.filter((_,i)=>L[i]>=2).sort((a,b)=>a-b),mid=act.length?act[act.length>>1]:0;
-  for(let i=0;i<n;i++)if(!on[i]){let j=i;while(j<n&&!L[j])j++;if(i&&j<n&&j-i<=2&&L[i-1]>=2&&L[j]>=2)for(let k=i;k<j;k++){on[k]=true}i=j} // a face or a reaction in the middle of a scene doesn't stop it
-  for(let a=0;a<n;a++){if(!on[a])continue;let b=a;while(b<n&&on[b])b++;const len=b-a;let first=a;while(first<b&&L[first]<2)first++;const core=b-first,strong=L.slice(a,b).filter(v=>v===3).length,arc=core>=6&&strong>=2;
+  const cap=gap??5;for(let i=0;i<n;i++)if(!on[i]){let j=i;while(j<n&&!L[j])j++;if(i&&j<n&&(j-i<=2||(j-i<=cap&&(L[i-1]>=2||L[j]>=2))))for(let k=i;k<j;k++)on[k]=true;i=j} // faces, close-ups and misses in the middle of a scene don't stop it
+  for(let a=0;a<n;a++){if(!on[a])continue;let b=a;while(b<n&&on[b])b++;const len=b-a;let first=a;while(first<b&&L[first]<2)first++;const core=b-first,arc=core>=5&&L.slice(a,b).filter(v=>v>=2).length>=3;
     let last=null;for(let i=a;i<b;i++){const v=L[i]||Math.min(2,L[i-1]||1),f=core>1?(i-first)/(core-1):0;let p=v===1?'slow':v===2?'slow':'medium';
       if(i>=first&&arc){p=f<.25?'slow':f<.5?'medium':f<.72?'build':'fast'}
       else if(v>=2&&mid&&E[i]>mid*1.3)p=p==='slow'?'medium':'fast';
-      if(L[i]===1&&(p==='fast'||p==='build'))p='medium';out[i]=p;last=p}
+      out[i]=p;last=p}
     a=b}
   return out}
+const gauge=()=>CATCH[$('ccatch').value]||.55;
+function applyGuess(P,k){ // uses what was seen in the last look, so changing how much it catches needs no new scan
+  let L=P.map(p=>p.v?levelOf(p.v,k):0);const near=i=>{for(let d=1;d<=4;d++)if(L[i-d]>=2||L[i+d]>=2)return true;return false};
+  L=L.map((v,i)=>v>=2&&!near(i)&&levelOf(P[i].v,1)<2?Math.min(v,1):v); // one faint hit on its own is probably a mistake
+  const P2=paceFrom(L,P.map(p=>p.e||0),{careful:2,normal:5,more:9}[$('ccatch').value]);return {any:L.some(v=>v>0),P2,panels:P.map((p,i)=>p.p&&p.u?p:{...p,p:P2[i],g:1,u:0})}}
+const tell=P2=>{const c={};P2.forEach(p=>c[p]=(c[p]||0)+1);say('Guessed: '+Object.entries(c).map(([k,v])=>v+' '+PACE[k].l.toLowerCase()).join(', ')+'. Still pausing in a scene? Choose Catch more, or use Mark a scene.')};
+$('ccatch').onchange=()=>{if(!panels.some(p=>p.v)||scanOn)return;const g=applyGuess(panels,gauge());mark();panels=g.panels;draw();tell(g.P2)};
 let scanOn=false;
 $('cstop').onclick=()=>{scanOn=false};
 $('cauto').onclick=async()=>{
   if(scanOn||!panels.length)return;if(!A.idle()){say('Wait for the scan in the Editor to finish first.');return}
-  scanOn=true;$('cauto').disabled=true;$('cstop').hidden=false;const job=panels,L=[],E=[],cache=new Map();
+  scanOn=true;$('cauto').disabled=true;$('cstop').hidden=false;const job=panels,seen=[],cache=new Map();
   try{say('Loading the AI (about 23 MB the first time)…');await A.loadDet();
     const img=async p=>{if(!cache.has(p)){if(cache.size>2){const k=cache.keys().next().value;cache.get(k).src='';cache.delete(k)}cache.set(p,await openImg(p.url))}return cache.get(p)};
     for(let i=0;i<job.length;i++){if(!scanOn||panels!==job)throw Error('stopped');say(`Looking at panel ${i+1} of ${job.length}…`);const p=job[i],h=p.b-p.a,n=Math.max(1,Math.round(h/1.1)),W=480,best=new Float32Array(18);let e=0;
       for(let t=0;t<n;t++){const a=p.a+h*t/n,b=a+h/n,c=document.createElement('canvas');c.width=W;c.height=Math.max(8,Math.round((b-a)*W));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,c.height);
         let y=0;for(const q of pages){if(y<b&&y+q.r>a)x.drawImage(await img(q),0,(y-a)*W,W,q.r*W);y+=q.r}
-        const r=await A.scan(c);for(let k=0;k<18;k++)best[k]=Math.max(best[k],r[k]);e+=busyness(c)/n}
-      L.push(levelOf(best));E.push(e);await new Promise(r=>setTimeout(r))}
-    if(!L.some(v=>v>0)){say('It didn’t recognise enough in these pictures to guess, so nothing was changed. This happens with some art styles and censored pages.');return}
-    const P2=paceFrom(L,E);mark();panels=job.map((p,i)=>p.p&&p.u?p:{...p,p:P2[i],g:1,u:0});pick(0);
-    const c={};P2.forEach(p=>c[p]=(c[p]||0)+1);say('Guessed: '+Object.entries(c).map(([k,v])=>v+' '+PACE[k].l.toLowerCase()).join(', ')+'. Check the tags and change any that look wrong. Undo removes the guess.');
+        const see=async q=>{const r=await A.scan(q);for(let k=0;k<18;k++)best[k]=Math.max(best[k],r[k])};await see(c);
+        if(levelOf(best,1)<3){ // not sure yet: look again closer up, in overlapping quarters, and with more contrast
+          const s=document.createElement('canvas'),sw=Math.round(W*.62),sh=Math.round(c.height*.62);s.width=sw;s.height=sh;const sx=s.getContext('2d');
+          for(const [fx,fy] of[[0,0],[1,0],[0,1],[1,1]]){if(!scanOn)break;sx.drawImage(c,Math.round((W-sw)*fx),Math.round((c.height-sh)*fy),sw,sh,0,0,sw,sh);await see(s)}
+          const d=x.getImageData(0,0,W,c.height),z=d.data;for(let i=0;i<z.length;i++)if(i%4<3)z[i]=(z[i]-128)*1.35+140;const h2=document.createElement('canvas');h2.width=W;h2.height=c.height;h2.getContext('2d').putImageData(d,0,0);if(scanOn)await see(h2)}
+        e+=busyness(c)/n}
+      seen.push([Array.from(best,v=>Math.round(v*100)/100),Math.round(e*1000)/1000]);await new Promise(r=>setTimeout(r))}
+    const g=applyGuess(job.map((p,i)=>({...p,v:seen[i][0],e:seen[i][1]})),gauge());
+    if(!g.any){panels=job.map((p,i)=>({...p,v:seen[i][0],e:seen[i][1]}));draw();say('It didn’t recognise anything in these pictures, so no tags were changed. Try Catch more, or use Mark a scene.');return}
+    mark();panels=g.panels;pick(0);tell(g.P2);
   }catch(e){say(e.message==='stopped'?'Stopped. Nothing was changed.':'The AI could not run here. Check your connection and try again.')}
   finally{scanOn=false;cache.forEach(i=>i.src='');$('cauto').disabled=false;$('cstop').hidden=true}};
 
@@ -132,7 +149,7 @@ $('cauto').onclick=async()=>{
 function build(){
   const sec=+$('csec').value,gain=+$('cint').value/100;$('csecv').textContent=sec+' s';$('cintv').textContent=$('cint').value+'%';
   times=[];let t=0;panels.forEach(p=>{const d=Math.max(2,(p.b-p.a)/1.3*sec);times.push([t,t+d]);t+=d});dur=t;
-  const runs=[];panels.forEach((p,i)=>{const e=paceOf(i),l=runs[runs.length-1];if(l&&l.e===e&&!(e==='build'&&p.p&&!p.g))l.b=times[i][1];else runs.push({e,a:times[i][0],b:times[i][1]})});
+  const runs=[];panels.forEach((p,i)=>{const e=paceOf(i),l=runs[runs.length-1];if(l&&l.e===e&&!(e==='build'&&p.p&&!p.g&&paceOf(i-1)!=='build'))l.b=times[i][1];else runs.push({e,a:times[i][0],b:times[i][1]})});
   let c=0,pos=0,up=true;const raw=[{t:0,v:0}],put=(t,v)=>{if(t>raw[raw.length-1].t+.001)raw.push({t,v})};
   for(const r of runs){const k=PACE[r.e];if(!k.spm){c=Math.max(c,r.a);put(c,pos);c=Math.max(c,r.b);put(c,pos);continue}
     c=Math.max(c,r.a);put(c,pos);for(;;){const f=cl((c-r.a)/(r.b-r.a),0,1),spm=(k.spm[0]+(k.spm[1]-k.spm[0])*f)*gain,v=up?k.hi:k.lo,h=Math.max(30/spm,Math.abs(v-pos)/MAXV);if(c+h>r.b+h*.5)break;c+=h;pos=v;put(c,pos);up=!up}}
