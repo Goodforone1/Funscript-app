@@ -76,13 +76,13 @@ function findPanels(){
 const paceOf=i=>{for(;i>=0;i--)if(panels[i].p)return panels[i].p;return 'pause'};
 function show(){$('cempty').hidden=pages.length>0;$('cwork').hidden=!pages.length;if(!pages.length)return;
   $('ctitle').value=title;$('cpages').innerHTML=pages.map(p=>`<img alt="" loading="lazy" decoding="async" src="${p.url}" width="${p.w}" height="${p.h}">`).join('');draw()}
-function draw(){const h=H()||1;$('cpanels').innerHTML=panels.map((p,i)=>{const e=paceOf(i);return `<button type="button" class="cp c-${e}${p.p?'':' same'}" data-i="${i}" aria-pressed="${i===sel}" style="top:${p.a/h*100}%;height:${(p.b-p.a)/h*100}%" aria-label="Panel ${i+1}, ${PACE[e].l}"><span>${i+1} · ${PACE[e].l}${p.p?'':' (same)'}</span></button>`}).join('');
+function draw(){const h=H()||1;$('cpanels').innerHTML=panels.map((p,i)=>{const e=paceOf(i);return `<button type="button" class="cp c-${e}${p.p?'':' same'}" data-i="${i}" aria-pressed="${i===sel}" style="top:${p.a/h*100}%;height:${(p.b-p.a)/h*100}%" aria-label="Panel ${i+1}, ${PACE[e].l}"><span>${i+1} · ${PACE[e].l}${p.g?' (guess)':p.p?'':' (same)'}</span></button>`}).join('');
   document.querySelectorAll('#ctag [data-p]').forEach(b=>b.setAttribute('aria-pressed',!!panels[sel]&&panels[sel].p===b.dataset.p));
   $('cundo').disabled=!undo.length;$('cmerge').disabled=sel<1;$('ccut').disabled=sel<0;build()}
 function pick(i,scroll){sel=cl(i,0,panels.length-1);draw();if(scroll)$('cpanels').children[sel]?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
 const mark=()=>{undo.push(JSON.stringify([panels,sel]));if(undo.length>60)undo.shift()};
 $('cpanels').onclick=e=>{const b=e.target.closest('[data-i]');if(b&&!playing())pick(+b.dataset.i)};
-$('ctag').onclick=e=>{const b=e.target.closest('[data-p]');if(!b||sel<0)return;mark();panels[sel].p=b.dataset.p==='same'?null:b.dataset.p;if(sel<panels.length-1)pick(sel+1,true);else draw()};
+$('ctag').onclick=e=>{const b=e.target.closest('[data-p]');if(!b||sel<0)return;mark();panels[sel].p=b.dataset.p==='same'?null:b.dataset.p;panels[sel].g=0;panels[sel].u=1;if(sel<panels.length-1)pick(sel+1,true);else draw()};
 $('cundo').onclick=()=>{const u=undo.pop();if(u){const [p,s]=JSON.parse(u);panels=p;pick(s,true)}};
 $('cmerge').onclick=()=>{if(sel<1)return;mark();panels[sel-1].b=panels[sel].b;panels.splice(sel,1);pick(sel-1)};
 $('ccut').onclick=()=>{if(sel<0)return;const p=panels[sel],m=(p.a+p.b)/2;mark();panels.splice(sel,1,{a:p.a,b:m,p:p.p},{a:m,b:p.b,p:null});draw()};
@@ -93,11 +93,46 @@ $('comic').ondragover=e=>e.preventDefault();$('comic').ondrop=e=>{e.preventDefau
 $('clay').onchange=()=>{if(pages.length){mark();panels=findPanels();sel=0;draw();say(panels.length+' panels found. The paces were cleared; Undo brings them back.')}};
 $('ctitle').oninput=()=>{title=$('ctitle').value.trim()||'comic'};
 
+// ---------- guessing the pace ----------
+// 1) the on-device detector says what kind of panel it is, 2) how busy the drawing is (speed lines, impact) nudges it,
+// 3) where the panel sits in its scene decides between steady, build up and fast.
+const LV={none:0,tease:1,sex:2,contact:3};
+function levelOf(r){const m=r[14],e=Math.max(r[4],r[6]),b=Math.max(r[2],r[3]),f=Math.max(r[1],r[12]);if(m>.25&&(e>.25||f>.3))return LV.contact;if(m>.3||e>.35)return LV.sex;return b>.35?LV.tease:LV.none}
+function busyness(c){const w=96,h=Math.max(8,Math.round(96*c.height/c.width)),q=document.createElement('canvas');q.width=w;q.height=h;const x=q.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data,g=i=>d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;let s=0;
+  for(let y=1;y<h;y++)for(let i=1;i<w;i++){const k=y*w+i,v=g(k);if(Math.abs(v-g(k-1))+Math.abs(v-g(k-w))>50)s++}return s/((w-1)*(h-1))}
+function paceFrom(L,E){ // L: level per panel, E: busyness per panel -> pace per panel
+  const n=L.length,on=L.map(v=>v>0),out=Array(n).fill('pause'),act=E.filter((_,i)=>L[i]>=2).sort((a,b)=>a-b),mid=act.length?act[act.length>>1]:0;
+  for(let i=0;i<n;i++)if(!on[i]){let j=i;while(j<n&&!L[j])j++;if(i&&j<n&&j-i<=2&&L[i-1]>=2&&L[j]>=2)for(let k=i;k<j;k++){on[k]=true}i=j} // a face or a reaction in the middle of a scene doesn't stop it
+  for(let a=0;a<n;a++){if(!on[a])continue;let b=a;while(b<n&&on[b])b++;const len=b-a;let first=a;while(first<b&&L[first]<2)first++;const core=b-first,strong=L.slice(a,b).filter(v=>v===3).length,arc=core>=6&&strong>=2;
+    let last=null;for(let i=a;i<b;i++){const v=L[i]||Math.min(2,L[i-1]||1),f=core>1?(i-first)/(core-1):0;let p=v===1?'slow':v===2?'slow':'medium';
+      if(i>=first&&arc){p=f<.25?'slow':f<.5?'medium':f<.72?'build':'fast'}
+      else if(v>=2&&mid&&E[i]>mid*1.3)p=p==='slow'?'medium':'fast';
+      if(L[i]===1&&(p==='fast'||p==='build'))p='medium';out[i]=p;last=p}
+    a=b}
+  return out}
+let scanOn=false;
+$('cstop').onclick=()=>{scanOn=false};
+$('cauto').onclick=async()=>{
+  if(scanOn||!panels.length)return;if(!A.idle()){say('Wait for the scan in the Editor to finish first.');return}
+  scanOn=true;$('cauto').disabled=true;$('cstop').hidden=false;const job=panels,L=[],E=[],cache=new Map();
+  try{say('Loading the AI (about 23 MB the first time)…');await A.loadDet();
+    const img=async p=>{if(!cache.has(p)){if(cache.size>2){const k=cache.keys().next().value;cache.get(k).src='';cache.delete(k)}cache.set(p,await openImg(p.url))}return cache.get(p)};
+    for(let i=0;i<job.length;i++){if(!scanOn||panels!==job)throw Error('stopped');say(`Looking at panel ${i+1} of ${job.length}…`);const p=job[i],h=p.b-p.a,n=Math.max(1,Math.round(h/1.1)),W=480,best=new Float32Array(18);let e=0;
+      for(let t=0;t<n;t++){const a=p.a+h*t/n,b=a+h/n,c=document.createElement('canvas');c.width=W;c.height=Math.max(8,Math.round((b-a)*W));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,c.height);
+        let y=0;for(const q of pages){if(y<b&&y+q.r>a)x.drawImage(await img(q),0,(y-a)*W,W,q.r*W);y+=q.r}
+        const r=await A.scan(c);for(let k=0;k<18;k++)best[k]=Math.max(best[k],r[k]);e+=busyness(c)/n}
+      L.push(levelOf(best));E.push(e);await new Promise(r=>setTimeout(r))}
+    if(!L.some(v=>v>0)){say('It didn’t recognise enough in these pictures to guess, so nothing was changed. This happens with some art styles and censored pages.');return}
+    const P2=paceFrom(L,E);mark();panels=job.map((p,i)=>p.p&&p.u?p:{...p,p:P2[i],g:1,u:0});pick(0);
+    const c={};P2.forEach(p=>c[p]=(c[p]||0)+1);say('Guessed: '+Object.entries(c).map(([k,v])=>v+' '+PACE[k].l.toLowerCase()).join(', ')+'. Check the tags and change any that look wrong. Undo removes the guess.');
+  }catch(e){say(e.message==='stopped'?'Stopped. Nothing was changed.':'The AI could not run here. Check your connection and try again.')}
+  finally{scanOn=false;cache.forEach(i=>i.src='');$('cauto').disabled=false;$('cstop').hidden=true}};
+
 // ---------- script ----------
 function build(){
   const sec=+$('csec').value,gain=+$('cint').value/100;$('csecv').textContent=sec+' s';$('cintv').textContent=$('cint').value+'%';
   times=[];let t=0;panels.forEach(p=>{const d=Math.max(2,(p.b-p.a)/1.3*sec);times.push([t,t+d]);t+=d});dur=t;
-  const runs=[];panels.forEach((p,i)=>{const e=paceOf(i),l=runs[runs.length-1];if(l&&l.e===e&&!(e==='build'&&p.p))l.b=times[i][1];else runs.push({e,a:times[i][0],b:times[i][1]})});
+  const runs=[];panels.forEach((p,i)=>{const e=paceOf(i),l=runs[runs.length-1];if(l&&l.e===e&&!(e==='build'&&p.p&&!p.g))l.b=times[i][1];else runs.push({e,a:times[i][0],b:times[i][1]})});
   let c=0,pos=0,up=true;const raw=[{t:0,v:0}],put=(t,v)=>{if(t>raw[raw.length-1].t+.001)raw.push({t,v})};
   for(const r of runs){const k=PACE[r.e];if(!k.spm){c=Math.max(c,r.a);put(c,pos);c=Math.max(c,r.b);put(c,pos);continue}
     c=Math.max(c,r.a);put(c,pos);for(;;){const f=cl((c-r.a)/(r.b-r.a),0,1),spm=(k.spm[0]+(k.spm[1]-k.spm[0])*f)*gain,v=up?k.hi:k.lo,h=Math.max(30/spm,Math.abs(v-pos)/MAXV);if(c+h>r.b+h*.5)break;c+=h;pos=v;put(c,pos);up=!up}}

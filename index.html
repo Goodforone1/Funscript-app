@@ -222,6 +222,8 @@ details[open]{display:grid;gap:10px}
       <div class="ctl"><label for="cint">Stroke speed<output id="cintv">100%</output></label><input type="range" id="cint" min="50" max="140" step="5" value="100"></div>
       <div class="row"><label for="clay" class="time">Layout</label><select id="clay"><option value="auto">Work it out</option><option value="strip">One long strip</option><option value="page">Separate pages</option></select><button id="cadd">Add pages</button><button id="cload2">New comic</button></div>
       <p id="cinfo"></p>
+      <div class="row"><button id="cauto">Guess the pace (AI)</button><button id="cstop" hidden>Stop</button></div>
+      <p class="hint">Runs on this device; no pictures are sent anywhere. It's a rough first pass, so check it and fix what's off. Paces you set yourself are kept.</p>
       <div class="row"><button id="cgo0" class="pri">Play from start</button><button id="cdl" disabled>Download .funscript</button><button id="ccopy" disabled>Copy script</button></div>
       <p class="hint">Stroke min, stroke max and the sync delay come from the Handy tab.</p>
     </div>
@@ -1434,6 +1436,10 @@ function loadDet(){
   })().catch(e=>{detP=null;throw e});
   return detP;
 }
+// Comic mode: what the detector sees in a still picture (a canvas). Returns the best score for each label it knows
+async function scanPic(c){await loadDet();const k=DS/Math.max(c.width,c.height),q=document.createElement('canvas');q.width=q.height=DS;const x=q.getContext('2d',{willReadFrequently:true});x.fillStyle='#000';x.fillRect(0,0,DS,DS);x.drawImage(c,0,0,c.width*k,c.height*k);
+  const px=x.getImageData(0,0,DS,DS).data,N=DS*DS,inp=new Float32Array(3*N);for(let i=0;i<N;i++){inp[i]=px[i*4]/255;inp[N+i]=px[i*4+1]/255;inp[2*N+i]=px[i*4+2]/255}
+  const out=await det.run({images:new ort.Tensor('float32',inp,[1,3,DS,DS])}),t=out[Object.keys(out)[0]],o=t.data,n=t.dims[2],r=new Float32Array(18);for(let j=0;j<n;j++)for(let b=0;b<18;b++){const v=o[(4+b)*n+j];if(v>r[b])r[b]=v}return r}
 const iou=(a,b)=>{const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)),i=x*y;return i/(a.w*a.h+b.w*b.h-i||1)};
 async function detect(r,mirror,enh){
   const vw=vid.videoWidth,vh=vid.videoHeight;r=r||{x:0,y:0,w:vw,h:vh};const k=DS/Math.max(r.w,r.h);
@@ -2310,7 +2316,7 @@ class Clock extends EventTarget{constructor(){super();this.paused=true;this.b=0;
   play(){if(!this.paused)return;this.t0=performance.now();this.paused=false;this.dispatchEvent(new Event('play'))}
   pause(){if(this.paused)return;this.b=this.currentTime;this.paused=true;this.dispatchEvent(new Event('pause'))}}
 const cclock=new Clock();let cActs=[],cVer='';
-window.FSApp={clock:cclock,P,posIn:(a,ms)=>posIn(a,ms)??0,handyReady:()=>hReady,setActs:a=>{const v=JSON.stringify(a);if(v!==cVer){cVer=v;cActs=a;if(hv===cclock)hFor=null}}};
+window.FSApp={clock:cclock,scan:scanPic,loadDet,idle:()=>!analyzing&&!scanning&&!liveOn,P,posIn:(a,ms)=>posIn(a,ms)??0,handyReady:()=>hReady,setActs:a=>{const v=JSON.stringify(a);if(v!==cVer){cVer=v;cActs=a;if(hv===cclock)hFor=null}}};
 let hv=vid;const hActs=()=>hv===cclock?cActs:hv===gvid?gActs:actions;
 async function hPrepare(){
   const A=hActs(),key=(hv===cclock?'c:'+cVer:hv===gvid?'g:'+curPlay:'e:'+fname)+':'+A.length+':'+(A.length?A[A.length-1].at:0);if(hFor===key)return;
