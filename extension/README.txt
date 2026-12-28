@@ -22,11 +22,14 @@ Use
   5. Next time on the same video: click the icon, "Play with Handy (perfect sync)", then press play.
      "Download script" saves the .funscript file.
 
-Comics and pictures (pace buttons)
-  1. Open the page, click the icon, then "Show pace buttons".
-  2. Tap Pause, Slow, Medium, Fast or Build up while you read. - and + change the speed. Alt+1 to 5 also work.
-     Drag the panel by its title to move it.
-  The buttons don't read, save or download the page. The Handy stops when you change tab, go to another page,
+Comics and pictures
+  1. Click the icon and paste a comic link, then Open. Or open the page yourself and click "Read this page (AI)".
+  2. It scrolls through once and tags a pace for each panel. Keep the tab in front while it reads.
+  3. Click a tag on the page to change it. "Catch more" finds more in drawn art.
+  4. Press "Play page". The page scrolls and the Handy follows. Scrolling yourself pauses it.
+  It looks at pictures of the screen on this computer and drops each one straight away. Only the tags are saved.
+  "Pace buttons only" gives you Pause, Slow, Medium, Fast and Build up to tap while you scroll. Alt+1 to 5 also work.
+  The Handy stops when you change tab, go to another page,
   close the panel, or nothing happens for 5 minutes. If your computer crashes, sleeps or loses internet, stop it with the
   button on the Handy.
 

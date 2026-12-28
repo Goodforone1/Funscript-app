@@ -20,7 +20,11 @@ $('go').onclick=async()=>{
     if(!r||!r.ok)throw new Error(r&&r.error||'could not start');
   }catch(e){$('st').innerHTML='<span class="err">Couldn\'t start: '+(e.message||e)+'</span>';$('go').disabled=false}
 };
-$('pace').onclick=async()=>{if(!tab)return;await chrome.storage.local.set({opts:opts()});const r=await chrome.runtime.sendMessage({to:'bg',type:'paceShow',tabId:tab.id});if(r&&r.ok)window.close();else $('pst').textContent='The buttons can\'t be shown on this page. Browser pages and the web store don\'t allow it.'};
+const paceShow=async comic=>{if(!tab)return;await chrome.storage.local.set({opts:opts()});const r=await chrome.runtime.sendMessage({to:'bg',type:'paceShow',tabId:tab.id,comic});if(r&&r.ok)window.close();else $('pst').textContent='This page can\'t be read. Browser pages and the web store don\'t allow it.'};
+$('pace').onclick=()=>paceShow(false);$('comic').onclick=()=>paceShow(true);
+$('cgo').onclick=async()=>{let u=$('clink').value.trim();if(u&&!/^https?:/i.test(u))u='https://'+u;try{u=new URL(u).href}catch(e){$('pst').textContent='That doesn\'t look like a link.';return}
+  await chrome.storage.local.set({opts:opts()});await chrome.runtime.sendMessage({to:'bg',type:'comicOpen',url:u});window.close()};
+$('clink').onkeydown=e=>{if(e.key==='Enter')$('cgo').click()};
 $('stop').onclick=()=>chrome.runtime.sendMessage({to:'bg',type:'stop'});
 function render(s){
   const run=!!(s&&s.running&&Date.now()-s.t<5000);$('go').disabled=run;$('stop').disabled=!run;
