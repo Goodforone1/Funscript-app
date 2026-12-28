@@ -227,7 +227,7 @@ details[open]{display:grid;gap:10px}
       <div class="ctl"><label for="cint">Stroke speed<output id="cintv">100%</output></label><input type="range" id="cint" min="50" max="140" step="5" value="100"></div>
       <div class="row"><label for="clay" class="time">Layout</label><select id="clay"><option value="auto">Work it out</option><option value="strip">One long strip</option><option value="page">Separate pages</option></select><button id="cadd">Add pages</button><button id="cload2">New comic</button></div>
       <div class="vbox2"><label class="chk"><input type="checkbox" id="von"> Read the speech bubbles aloud</label>
-        <div id="vbody" hidden><div class="row"><button id="vread">Read the bubbles</button><button id="vadd">Add character</button></div><label class="chk"><input type="checkbox" id="vrtl"> Read right to left (manga)</label><details><summary>Character voices</summary><div id="vcast"></div></details></div>
+        <div id="vbody" hidden><div class="row"><label for="vkind" class="time">Voices</label><select id="vkind"><option value="nat">Natural (about 100 MB, once)</option><option value="dev">Phone or computer’s own</option></select></div><div class="row"><button id="vread">Read the bubbles</button><button id="vadd">Add character</button></div><label class="chk"><input type="checkbox" id="vrtl"> Read right to left (manga)</label><details><summary>Character voices</summary><div id="vcast"></div></details><button id="vmake" class="pri" hidden>Make the voices</button></div>
         <p class="hint" id="vmsg" role="status"></p></div>
       <p id="cinfo"></p>
       <div class="row"><button id="cauto">Guess the pace (AI)</button><button id="cstop" hidden>Stop</button><select id="ccatch" aria-label="How much it catches"><option value="careful">Only when sure</option><option value="normal" selected>Normal</option><option value="more">Catch more</option></select></div>
@@ -2371,6 +2371,6 @@ function msg(t){$('msg').textContent=t}
 }
 </script>
 <script src="comic.js?v=4"></script>
-<script src="voice.js?v=1"></script>
+<script src="voice.js?v=2"></script>
 </body>
 </html>

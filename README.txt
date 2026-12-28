@@ -31,3 +31,5 @@ Notes
   press Play. PDF reading uses PDF.js (Mozilla, Apache-2.0, in the pdfjs folder).
 - Voices: Comic mode can read the bubbles (Tesseract.js, Apache-2.0, in the tess folder; English only) and
   speak them with the voices on your device. Voices marked "online" send the text to that voice's maker.
+- Natural voices: Kokoro-82M (Apache-2.0) with eSpeak NG pronunciation through phonemizer.js (eSpeak NG is
+  GPL-3.0), in the voices folder. The first use downloads about 100 MB from this app; the voices are then made on the device.
