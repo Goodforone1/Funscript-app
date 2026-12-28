@@ -29,3 +29,5 @@ Notes
 - The AI detector is NudeNet (open source, AGPL-3.0); it runs on your device.
 - Comic mode (Comic tab): load pages as images, a PDF or a CBZ, tap a pace for each panel, and
   press Play. PDF reading uses PDF.js (Mozilla, Apache-2.0, in the pdfjs folder).
+- Voices: Comic mode can read the bubbles (Tesseract.js, Apache-2.0, in the tess folder; English only) and
+  speak them with the voices on your device. Voices marked "online" send the text to that voice's maker.

@@ -49,7 +49,7 @@ async function add(files,fresh){
       else if(/\.(cbz|zip)$/.test(n)||/zip/.test(f.type))blobs.push(...await unzip(f));
       else if(f.type.startsWith('image/')||isImg(n))blobs.push(f)}
     if(!blobs.length)throw Error('No pages found. Use images, a PDF, or a CBZ file.');
-    if(fresh){clearPages();title=files[0].name.replace(/\.[^.]+$/,'')||'comic';id=null;undo=[]}
+    if(fresh){clearPages();window.FSVoice?.load(null);title=files[0].name.replace(/\.[^.]+$/,'')||'comic';id=null;undo=[]}
     let bad=0;for(let i=0;i<blobs.length;i++){say(`Reading page ${i+1} of ${blobs.length}…`);const url=URL.createObjectURL(blobs[i]);
       try{const im=await openImg(url);pages.push({blob:blobs[i],url,w:im.naturalWidth,h:im.naturalHeight,r:im.naturalHeight/im.naturalWidth,flat:flatRows(im)});im.src=''}catch(e){URL.revokeObjectURL(url);bad++}}
     if(!pages.length)throw Error('Those pages could not be opened.');
@@ -78,14 +78,14 @@ function show(){$('cempty').hidden=pages.length>0;$('cwork').hidden=!pages.lengt
   $('ctitle').value=title;$('cpages').innerHTML=pages.map(p=>`<img alt="" loading="lazy" decoding="async" src="${p.url}" width="${p.w}" height="${p.h}">`).join('');draw()}
 function draw(){const h=H()||1;$('cpanels').innerHTML=panels.map((p,i)=>{const e=paceOf(i);return `<button type="button" class="cp c-${e}${p.p?'':' same'}" data-i="${i}" aria-pressed="${i===sel}" style="top:${p.a/h*100}%;height:${(p.b-p.a)/h*100}%" aria-label="Panel ${i+1}, ${PACE[e].l}"><span>${i+1} · ${PACE[e].l}${p.g?' (guess)':p.p?'':' (same)'}</span></button>`}).join('');
   document.querySelectorAll('#ctag [data-p]').forEach(b=>b.setAttribute('aria-pressed',!!panels[sel]&&panels[sel].p===b.dataset.p));
-  $('cundo').disabled=!undo.length;$('cmerge').disabled=sel<1;$('ccut').disabled=sel<0;build()}
+  $('cundo').disabled=!undo.length;$('cmerge').disabled=sel<1;$('ccut').disabled=sel<0;build();window.FSVoice?.draw()}
 function pick(i,scroll){sel=cl(i,0,panels.length-1);draw();if(scroll)$('cpanels').children[sel]?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
 const mark=()=>{undo.push(JSON.stringify([panels,sel]));if(undo.length>60)undo.shift()};
 $('cpanels').onclick=e=>{const b=e.target.closest('[data-i]');if(b&&!playing())pick(+b.dataset.i)};
 $('ctag').onclick=e=>{const b=e.target.closest('[data-p]');if(!b||sel<0)return;mark();panels[sel].p=b.dataset.p==='same'?null:b.dataset.p;panels[sel].g=0;panels[sel].u=1;if(sel<panels.length-1)pick(sel+1,true);else draw()};
 $('cundo').onclick=()=>{const u=undo.pop();if(u){const [p,s]=JSON.parse(u);panels=p;pick(s,true)}};
-$('cmerge').onclick=()=>{if(sel<1)return;mark();panels[sel-1].b=panels[sel].b;panels.splice(sel,1);pick(sel-1)};
-$('ccut').onclick=()=>{if(sel<0)return;const p=panels[sel],m=(p.a+p.b)/2;mark();panels.splice(sel,1,{...p,b:m},{...p,a:m,p:null,g:0,u:0});draw()};
+$('cmerge').onclick=()=>{if(sel<1)return;mark();panels[sel-1].b=panels[sel].b;if(panels[sel].t)panels[sel-1].t=(panels[sel-1].t||[]).concat(panels[sel].t);panels.splice(sel,1);pick(sel-1)};
+$('ccut').onclick=()=>{if(sel<0)return;const p=panels[sel],m=(p.a+p.b)/2;mark();panels.splice(sel,1,{...p,b:m,t:p.t&&p.t.filter(l=>l.y+l.h/2<m)},{...p,a:m,p:null,g:0,u:0,t:p.t&&p.t.filter(l=>l.y+l.h/2>=m)});draw()};
 let scA=-1;const scUI=()=>{$('cscene').textContent=scA<0?'Mark a scene: start here':'Scene ends here';$('cscene').setAttribute('aria-pressed',scA>=0)};
 $('cscene').onclick=()=>{if(sel<0)return;if(scA<0){scA=sel;scUI();say('Start is panel '+(sel+1)+'. Tap the last panel of the scene, then “Scene ends here”.');return}
   const a=Math.min(scA,sel),b=Math.max(scA,sel),n=b-a+1;scA=-1;scUI();mark();for(let i=a;i<=b;i++){const f=n>1?(i-a)/(n-1):0;Object.assign(panels[i],{p:n<4?(i===b?'fast':'medium'):f<.25?'slow':f<.5?'medium':f<.72?'build':'fast',u:1,g:0})}
@@ -148,7 +148,7 @@ $('cauto').onclick=async()=>{
 // ---------- script ----------
 function build(){
   const sec=+$('csec').value,gain=+$('cint').value/100;$('csecv').textContent=sec+' s';$('cintv').textContent=$('cint').value+'%';
-  times=[];let t=0;panels.forEach(p=>{const d=Math.max(2,(p.b-p.a)/1.3*sec);times.push([t,t+d]);t+=d});dur=t;
+  times=[];let t=0;panels.forEach(p=>{const d=Math.max(2,(p.b-p.a)/1.3*sec,window.FSVoice?.need(p)||0);times.push([t,t+d]);t+=d});dur=t;
   const runs=[];panels.forEach((p,i)=>{const e=paceOf(i),l=runs[runs.length-1];if(l&&l.e===e&&!(e==='build'&&p.p&&!p.g&&paceOf(i-1)!=='build'))l.b=times[i][1];else runs.push({e,a:times[i][0],b:times[i][1]})});
   let c=0,pos=0,up=true;const raw=[{t:0,v:0}],put=(t,v)=>{if(t>raw[raw.length-1].t+.001)raw.push({t,v})};
   for(const r of runs){const k=PACE[r.e];if(!k.spm){c=Math.max(c,r.a);put(c,pos);c=Math.max(c,r.b);put(c,pos);continue}
@@ -156,7 +156,7 @@ function build(){
   put(dur,pos);
   const lo=A.P('lo'),hi=A.P('hi'),off=A.P('off');acts=raw.map(p=>({at:Math.round(p.t*1000+off),pos:Math.round(lo+(hi-lo)*p.v/100)})).filter((p,i,a)=>p.at>=0&&(!i||p.at>a[i-1].at));
   A.setActs(acts);
-  const some=panels.some(p=>p.p&&p.p!=='pause');$('cinfo').textContent=panels.length?`${fmt(dur)} long · ${panels.filter(p=>p.p).length} of ${panels.length} panels tagged`:'';$('cdl').disabled=$('ccopy').disabled=$('cgo').disabled=!some}
+  const some=panels.some(p=>p.p&&p.p!=='pause')||window.FSVoice?.has();$('cinfo').textContent=panels.length?`${fmt(dur)} long · ${panels.filter(p=>p.p).length} of ${panels.length} panels tagged`:'';$('cdl').disabled=$('ccopy').disabled=$('cgo').disabled=!some}
 $('csec').oninput=$('cint').oninput=build;['lo','hi','off'].forEach(k=>$('c_'+k).addEventListener('input',()=>{if(panels.length&&!playing())build()}));
 const json=()=>JSON.stringify({version:'1.0',inverted:false,range:100,metadata:{creator:'Funscript generator',title},actions:acts});
 $('cdl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json()],{type:'application/json'}));a.download=title.replace(/[\\/:*?"<>|]/g,'')+'.funscript';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);say('Saved the script.')};
@@ -169,24 +169,27 @@ const smooth=f=>f*f*(3-2*f);
 function scrollAt(t){let i=times.findIndex(x=>t<x[1]);if(i<0)i=times.length-1;const [a,b]=times[i],y0=focus(i,false),y1=focus(i,true),g=Math.min(.7,(b-a)/3),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
   let y=t-a<g&&i&&!still?focus(i-1,true)+(y0-focus(i-1,true))*smooth((t-a)/g):y0+(y1-y0)*cl((t-a-g)/Math.max(.1,b-a-g),0,1);
   view.scrollTop=y*strip.clientWidth-view.clientHeight/2+strip.offsetTop;return i}
-function frame(){if(!playing())return;const t=Math.min(cv.currentTime,dur);const i=scrollAt(t);$('cseek').value=t;$('ctime').textContent=fmt(t)+' / '+fmt(dur);$('cnow').textContent=PACE[paceOf(i)].l;$('cfill').style.height=A.posIn(acts,t*1000+0)+'%';if(t>=dur&&!cv.paused){cv.pause()}syncBtn();raf=requestAnimationFrame(frame)}
+function frame(){if(!playing())return;const t=Math.min(cv.currentTime,dur);const i=scrollAt(t);$('cseek').value=t;$('ctime').textContent=fmt(t)+' / '+fmt(dur);$('cnow').textContent=PACE[paceOf(i)].l;if(!cv.paused&&t<dur)window.FSVoice?.enter(i,t-times[i][0]);$('cfill').style.height=A.posIn(acts,t*1000+0)+'%';if(t>=dur&&!cv.paused){cv.pause()}syncBtn();raf=requestAnimationFrame(frame)}
 const syncBtn=()=>{const s=cv.paused?'Play':'Pause';if($('cpp').textContent!==s)$('cpp').textContent=s};
-async function startPlay(from){build();$('cseek').max=dur;box.hidden=false;view.append(strip);document.documentElement.style.overflow='hidden';box.classList.add('on');cv.currentTime=from;frame();$('chandy').textContent=A.handyReady()?'Handy connected':'Handy not connected: preview only';cv.play();try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
-function stopPlay(){if(!playing())return;const t=cv.currentTime;cv.pause();cancelAnimationFrame(raf);box.hidden=true;$('cholder').append(strip);document.documentElement.style.overflow='';lock?.release?.();lock=null;let i=times.findIndex(x=>t<x[1]);pick(i<0?panels.length-1:i,true)}
+async function startPlay(from){window.FSVoice?.prime();build();$('cseek').max=dur;box.hidden=false;view.append(strip);document.documentElement.style.overflow='hidden';box.classList.add('on');cv.currentTime=from;frame();$('chandy').textContent=A.handyReady()?'Handy connected':'Handy not connected: preview only';cv.play();try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
+function stopPlay(){if(!playing())return;const t=cv.currentTime;cv.pause();window.FSVoice?.halt();cancelAnimationFrame(raf);box.hidden=true;$('cholder').append(strip);document.documentElement.style.overflow='';lock?.release?.();lock=null;let i=times.findIndex(x=>t<x[1]);pick(i<0?panels.length-1:i,true)}
 $('cgo').onclick=()=>startPlay(sel>0?times[sel][0]:0);$('cgo0').onclick=()=>{if(!$('cgo').disabled)startPlay(0)};
-const toggle=()=>{if(cv.paused){if(cv.currentTime>=dur-.05)cv.currentTime=0;cv.play()}else cv.pause()};
-$('cpp').onclick=toggle;$('cclose').onclick=stopPlay;$('cseek').oninput=e=>{cv.currentTime=+e.target.value};
+const toggle=()=>{if(cv.paused){if(cv.currentTime>=dur-.05)cv.currentTime=0;window.FSVoice?.prime();cv.play()}else{cv.pause();window.FSVoice?.halt()}};
+$('cpp').onclick=toggle;$('cclose').onclick=stopPlay;$('cseek').oninput=e=>{cv.currentTime=+e.target.value;window.FSVoice?.halt()};
 view.addEventListener('click',toggle);for(const n of['touchmove','wheel'])view.addEventListener(n,e=>e.preventDefault(),{passive:false});
 addEventListener('keydown',e=>{if(!playing())return;if(e.key==='Escape')stopPlay();else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing())cv.pause()});addEventListener('hashchange',()=>{stopPlay();if(location.hash==='#comic')list()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing()){cv.pause();window.FSVoice?.halt()}});addEventListener('hashchange',()=>{stopPlay();if(location.hash==='#comic')list()});
 
 // ---------- saved comics (this browser only) ----------
 let db=null;const open=()=>db?Promise.resolve(db):new Promise((ok,no)=>{const r=indexedDB.open('fs-comics',1);r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id'});r.onsuccess=()=>ok(db=r.result);r.onerror=()=>no(r.error)});
 const tx=(m,f)=>open().then(d=>new Promise((ok,no)=>{const t=d.transaction('items',m),q=f(t.objectStore('items'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)}));
-$('csave').onclick=async()=>{try{say('Saving…');id=id||'c'+Date.now().toString(36);await tx('readwrite',s=>s.put({id,title,created:Date.now(),pages:pages.map(p=>({blob:p.blob,w:p.w,h:p.h,flat:p.flat})),panels,sec:$('csec').value,int:$('cint').value,lay:$('clay').value}));say('Saved on this device.');list()}catch(e){say('Could not save. The device may be out of space, or storage is blocked.')}};
+$('csave').onclick=async()=>{try{say('Saving…');id=id||'c'+Date.now().toString(36);await tx('readwrite',s=>s.put({id,title,created:Date.now(),pages:pages.map(p=>({blob:p.blob,w:p.w,h:p.h,flat:p.flat})),panels,sec:$('csec').value,int:$('cint').value,lay:$('clay').value,voice:window.FSVoice?.state()}));say('Saved on this device.');list()}catch(e){say('Could not save. The device may be out of space, or storage is blocked.')}};
 async function list(){let l=[];try{l=await tx('readonly',s=>s.getAll())}catch(e){}l.sort((a,b)=>b.created-a.created);const u=$('csaved');u.replaceChildren();$('csavedh').hidden=!l.length;
   for(const it of l){const d=document.createElement('div'),n=document.createElement('b'),o=document.createElement('button'),x=document.createElement('button');d.className='row';n.textContent=`${it.title} (${it.pages.length} page${it.pages.length===1?'':'s'})`;o.textContent='Open';x.textContent='Delete';
-    o.onclick=()=>{stopPlay();clearPages();undo=[];id=it.id;title=it.title;pages=it.pages.map(p=>({...p,url:URL.createObjectURL(p.blob),r:p.h/p.w}));panels=it.panels;$('csec').value=it.sec;$('cint').value=it.int;$('clay').value=it.lay;sel=0;show();say('Opened.');scrollTo(0,0)};
+    o.onclick=()=>{stopPlay();clearPages();undo=[];id=it.id;title=it.title;pages=it.pages.map(p=>({...p,url:URL.createObjectURL(p.blob),r:p.h/p.w}));panels=it.panels;$('csec').value=it.sec;$('cint').value=it.int;$('clay').value=it.lay;sel=0;show();window.FSVoice?.load(it.voice);say('Opened.');scrollTo(0,0)};
     x.onclick=async()=>{if(x.dataset.sure){await tx('readwrite',s=>s.delete(it.id));if(id===it.id)id=null;list()}else{x.dataset.sure='1';x.textContent='Tap again to delete'}};d.append(n,o,x);u.append(d)}}
+// what voice.js needs
+window.FSComic={get panels(){return panels},height:H,playing,mark,rebuild:()=>{if(!playing()){build();window.FSVoice?.draw()}},
+  async picture(a,b,W){const c=document.createElement('canvas');c.width=W;c.height=Math.max(8,Math.round((b-a)*W));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,c.height);let y=0;for(const q of pages){if(y<b&&y+q.r>a){const im=await openImg(q.url);x.drawImage(im,0,(y-a)*W,W,q.r*W);im.src=''}y+=q.r}return c}};
 list();
 }

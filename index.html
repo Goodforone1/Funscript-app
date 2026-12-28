@@ -204,6 +204,11 @@ details[open]{display:grid;gap:10px}
 .c-slow{--pc:#23669b}.c-medium{--pc:#1f7a4d}.c-fast{--pc:#c0271f}.c-build{--pc:#7a3aa8}
 #ctag{position:sticky;bottom:0;z-index:5;background:var(--page);border-top:1px solid var(--line);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));display:grid;gap:8px}
 .cpaces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}@media(min-width:620px){.cpaces{grid-template-columns:repeat(6,minmax(0,1fr))}}.cpaces button{padding:0 4px}.cacts{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px}.cacts button{padding:0 2px}
+#cpanelbar,#vedit,#vbody{display:grid;gap:8px}#vtext{width:100%;font:16px Inter,system-ui,sans-serif;color:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);resize:vertical}
+.vbox2{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 0;display:grid;gap:8px}.vbox2 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:500}
+#vcast{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}.vc{display:grid;gap:8px;border:1px solid;border-left-width:6px;border-radius:8px;padding:10px;background:var(--bg)}.vc input[type=text],#comic .vc select{width:100%;min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}.vc label{display:grid;grid-template-columns:52px 1fr;gap:8px;align-items:center;font-size:14px}.vc input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
+.vb{position:absolute;min-height:0;padding:0;background:transparent;border:3px solid var(--vc);border-radius:10px;z-index:2}.vb span{position:absolute;right:-3px;bottom:100%;background:var(--vc);color:#fff;font-size:12px;font-weight:600;line-height:1.2;padding:2px 7px;border-radius:6px 6px 0 0;white-space:nowrap}.vb.sel{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--vc)}
+#cplayer .vb{border-color:transparent}#cplayer .vb span{display:none}#cplayer .vb.talk{border-color:var(--vc)}#cplayer .vb.talk span{display:block}
 #csaved{display:grid;gap:8px}#csaved b{flex:1 1 140px;overflow-wrap:anywhere;font-weight:500}
 #cplayer{position:fixed;inset:0;z-index:50;background:#0c0e0d;color:#eef3ef;display:grid;grid-template-rows:minmax(0,1fr) auto;color-scheme:dark}
 #cview{overflow:hidden;touch-action:none;cursor:pointer;position:relative}#cview::before,#cview::after{content:"";display:block;height:50vh}#cplayer .cp{visibility:hidden}
@@ -221,15 +226,18 @@ details[open]{display:grid;gap:10px}
       <div class="ctl"><label for="csec">Time for a full screen<output id="csecv">7 s</output></label><input type="range" id="csec" min="3" max="25" value="7"><small>Taller panels get more time automatically.</small></div>
       <div class="ctl"><label for="cint">Stroke speed<output id="cintv">100%</output></label><input type="range" id="cint" min="50" max="140" step="5" value="100"></div>
       <div class="row"><label for="clay" class="time">Layout</label><select id="clay"><option value="auto">Work it out</option><option value="strip">One long strip</option><option value="page">Separate pages</option></select><button id="cadd">Add pages</button><button id="cload2">New comic</button></div>
+      <div class="vbox2"><label class="chk"><input type="checkbox" id="von"> Read the speech bubbles aloud</label>
+        <div id="vbody" hidden><div class="row"><button id="vread">Read the bubbles</button><button id="vadd">Add character</button></div><label class="chk"><input type="checkbox" id="vrtl"> Read right to left (manga)</label><details><summary>Character voices</summary><div id="vcast"></div></details></div>
+        <p class="hint" id="vmsg" role="status"></p></div>
       <p id="cinfo"></p>
       <div class="row"><button id="cauto">Guess the pace (AI)</button><button id="cstop" hidden>Stop</button><select id="ccatch" aria-label="How much it catches"><option value="careful">Only when sure</option><option value="normal" selected>Normal</option><option value="more">Catch more</option></select></div>
       <p class="hint">Runs on this device; no pictures are sent anywhere. It's a rough first pass, so check it and fix what's off. Paces you set yourself are kept.</p>
       <div class="row"><button id="cgo0" class="pri">Play from start</button><button id="cdl" disabled>Download .funscript</button><button id="ccopy" disabled>Copy script</button></div>
       <p class="hint">Stroke min, stroke max and the sync delay come from the Handy tab.</p>
     </div>
-    <div id="cholder"><div id="cstrip"><div id="cpages"></div><div id="cpanels"></div></div></div>
-    <div id="ctag"><div class="cpaces"><button data-p="pause">Pause</button><button data-p="slow">Slow</button><button data-p="medium">Medium</button><button data-p="fast">Fast</button><button data-p="build">Build up</button><button data-p="same">Same</button></div>
-      <div class="cacts"><button id="cgo" class="pri" disabled>Play here</button><button id="cundo" disabled>Undo</button><button id="cmerge" disabled aria-label="Join with the panel above">Join up</button><button id="ccut" disabled>Split</button></div><button id="cscene" aria-pressed="false">Mark a scene: start here</button></div>
+    <div id="cholder"><div id="cstrip"><div id="cpages"></div><div id="cpanels"></div><div id="cvoices"></div></div></div>
+    <div id="ctag"><div id="vedit" hidden><textarea id="vtext" rows="2" aria-label="What the bubble says"></textarea><div class="row" id="vwho"></div><div class="row"><button id="vdone" class="pri">Done</button><button id="vhear">Hear it</button><button id="vdel">Delete line</button></div></div><div id="cpanelbar"><div class="cpaces"><button data-p="pause">Pause</button><button data-p="slow">Slow</button><button data-p="medium">Medium</button><button data-p="fast">Fast</button><button data-p="build">Build up</button><button data-p="same">Same</button></div>
+      <div class="cacts"><button id="cgo" class="pri" disabled>Play here</button><button id="cundo" disabled>Undo</button><button id="cmerge" disabled aria-label="Join with the panel above">Join up</button><button id="ccut" disabled>Split</button></div><button id="cscene" aria-pressed="false">Mark a scene: start here</button></div></div>
   </div>
   <div class="cset" id="csavedh" hidden><b>Saved comics</b><div id="csaved"></div></div>
 </section>
@@ -1439,7 +1447,8 @@ function loadDet(){
 // Comic mode: what the detector sees in a still picture (a canvas). Returns the best score for each label it knows
 async function scanPic(c){await loadDet();const k=DS/Math.max(c.width,c.height),q=document.createElement('canvas');q.width=q.height=DS;const x=q.getContext('2d',{willReadFrequently:true});x.fillStyle='#000';x.fillRect(0,0,DS,DS);x.drawImage(c,0,0,c.width*k,c.height*k);
   const px=x.getImageData(0,0,DS,DS).data,N=DS*DS,inp=new Float32Array(3*N);for(let i=0;i<N;i++){inp[i]=px[i*4]/255;inp[N+i]=px[i*4+1]/255;inp[2*N+i]=px[i*4+2]/255}
-  const out=await det.run({images:new ort.Tensor('float32',inp,[1,3,DS,DS])}),t=out[Object.keys(out)[0]],o=t.data,n=t.dims[2],r=new Float32Array(18);for(let j=0;j<n;j++)for(let b=0;b<18;b++){const v=o[(4+b)*n+j];if(v>r[b])r[b]=v}return r}
+  const out=await det.run({images:new ort.Tensor('float32',inp,[1,3,DS,DS])}),t=out[Object.keys(out)[0]],o=t.data,n=t.dims[2],r=new Float32Array(18);for(let j=0;j<n;j++)for(let b=0;b<18;b++){const v=o[(4+b)*n+j];if(v>r[b])r[b]=v}
+  const F=[];for(let j=0;j<n;j++){const a=o[5*n+j],b=o[16*n+j],s=Math.max(a,b);if(s>.2)F.push({f:a>=b,s,x:o[j]/k,y:o[n+j]/k,w:o[2*n+j]/k})}F.sort((a,b)=>b.s-a.s);r.faces=F.filter((f,i)=>!F.slice(0,i).some(g=>Math.hypot(f.x-g.x,f.y-g.y)<g.w*.6));return r} // faces: f = woman's face; x,y = middle
 const iou=(a,b)=>{const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)),i=x*y;return i/(a.w*a.h+b.w*b.h-i||1)};
 async function detect(r,mirror,enh){
   const vw=vid.videoWidth,vh=vid.videoHeight;r=r||{x:0,y:0,w:vw,h:vh};const k=DS/Math.max(r.w,r.h);
@@ -2361,6 +2370,7 @@ function msg(t){$('msg').textContent=t}
 
 }
 </script>
-<script src="comic.js?v=3"></script>
+<script src="comic.js?v=4"></script>
+<script src="voice.js?v=1"></script>
 </body>
 </html>
