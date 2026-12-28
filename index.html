@@ -31,12 +31,13 @@ header h1{font-size:clamp(30px,6vw,44px)}
 header p{margin:6px 0 0;color:var(--mute);max-width:70ch}
 .tabs{display:flex;gap:4px;margin-top:12px;border-bottom:1px solid var(--line)}
 .tabs a{min-height:44px;display:flex;align-items:center;padding:0 16px;color:var(--mute);text-decoration:none;font-weight:600;border-bottom:3px solid transparent;margin-bottom:-1px}
+@media(max-width:420px){.tabs a{padding:0 12px}}
 .tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--accent)}
 </style>
 <header>
 <h1>Funscript generator</h1>
 <p>Load a video, tap AI scan, then save it to your gallery. Everything runs on your device; the video is never uploaded.</p>
-<nav class="tabs" aria-label="Sections"><a href="#editor" id="tabE" aria-current="page">Editor</a><a href="#gallery" id="tabG">Gallery</a><a href="#handy" id="tabH">Handy</a></nav>
+<nav class="tabs" aria-label="Sections"><a href="#editor" id="tabE" aria-current="page">Editor</a><a href="#comic" id="tabC">Comic</a><a href="#gallery" id="tabG">Gallery</a><a href="#handy" id="tabH">Handy</a></nav>
 </header>
 
 <style>
@@ -191,6 +192,47 @@ details[open]{display:grid;gap:10px}
 </aside>
 </main>
 
+<style>
+#comic{max-width:860px;margin:0 auto;padding:8px 16px 48px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+#comic h2{font-size:30px}#comic .hint{margin:0;color:var(--mute);font-size:14px}#cmsg,#cinfo{margin:0;color:var(--mute);font-size:15px;min-height:1.5em}
+#cwork{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}#comic .row input[type=text],#comic select{flex:1 1 160px;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.cset{background:var(--panel);border-radius:12px;padding:12px;display:grid;gap:12px}
+#cstrip{position:relative;width:100%;max-width:760px;margin:0 auto}#cpages img{display:block;width:100%;height:auto;background:var(--panel)}
+.cp{position:absolute;left:0;right:0;width:100%;min-height:0;padding:0;border:0;border-left:8px solid var(--pc);border-radius:0;background:transparent;text-align:left;--pc:#77807b}
+.cp span{position:absolute;left:0;top:0;background:var(--pc);color:#fff;font-size:13px;font-weight:600;padding:3px 9px;border-radius:0 0 8px 0}.cp.same{border-left-style:dashed}.cp.same span{opacity:.85}
+.cp[aria-pressed=true]{background:transparent;color:inherit;box-shadow:inset 0 0 0 4px var(--pc)}
+.c-slow{--pc:#23669b}.c-medium{--pc:#1f7a4d}.c-fast{--pc:#c0271f}.c-build{--pc:#7a3aa8}
+#ctag{position:sticky;bottom:0;z-index:5;background:var(--page);border-top:1px solid var(--line);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));display:grid;gap:8px}
+.cpaces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}@media(min-width:620px){.cpaces{grid-template-columns:repeat(6,minmax(0,1fr))}}.cpaces button{padding:0 4px}.cacts{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px}.cacts button{padding:0 2px}
+#csaved{display:grid;gap:8px}#csaved b{flex:1 1 140px;overflow-wrap:anywhere;font-weight:500}
+#cplayer{position:fixed;inset:0;z-index:50;background:#0c0e0d;color:#eef3ef;display:grid;grid-template-rows:minmax(0,1fr) auto;color-scheme:dark}
+#cview{overflow:hidden;touch-action:none;cursor:pointer;position:relative}#cview::before,#cview::after{content:"";display:block;height:50vh}#cplayer .cp{visibility:hidden}
+#cbar{padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));display:grid;gap:6px;background:#1a1f1c}#cbar button{background:#2a302d;border-color:#454f49}#cbar input{width:100%;accent-color:#4cc38a;min-height:32px}
+#cbar .time{color:#b5c0b9}#cnow{margin-left:auto}#cplayer .meter{position:absolute;right:10px;top:calc(10px + env(safe-area-inset-top,0px));height:140px;z-index:2;background:#0008}
+</style>
+<section id="comic" aria-label="Comic mode" hidden>
+  <h2>Comic mode</h2>
+  <input type="file" id="cfile" multiple hidden>
+  <div id="cempty" class="cset"><p style="margin:0">Load comic pages, tap a pace for each panel, then play. The comic scrolls itself and the Handy follows.</p><div class="row"><button id="cload" class="pri">Load pages</button></div><p class="hint">Images, a PDF or a CBZ file. Nothing is uploaded except the finished script, which goes to the Handy when it plays.</p></div>
+  <p id="cmsg" role="status"></p>
+  <div id="cwork" hidden>
+    <div class="cset">
+      <div class="row"><input type="text" id="ctitle" maxlength="80" aria-label="Comic title"><button id="csave">Save comic</button></div>
+      <div class="ctl"><label for="csec">Time for a full screen<output id="csecv">7 s</output></label><input type="range" id="csec" min="3" max="25" value="7"><small>Taller panels get more time automatically.</small></div>
+      <div class="ctl"><label for="cint">Stroke speed<output id="cintv">100%</output></label><input type="range" id="cint" min="50" max="140" step="5" value="100"></div>
+      <div class="row"><label for="clay" class="time">Layout</label><select id="clay"><option value="auto">Work it out</option><option value="strip">One long strip</option><option value="page">Separate pages</option></select><button id="cadd">Add pages</button><button id="cload2">New comic</button></div>
+      <p id="cinfo"></p>
+      <div class="row"><button id="cgo0" class="pri">Play from start</button><button id="cdl" disabled>Download .funscript</button><button id="ccopy" disabled>Copy script</button></div>
+      <p class="hint">Stroke min, stroke max and the sync delay come from the Handy tab.</p>
+    </div>
+    <div id="cholder"><div id="cstrip"><div id="cpages"></div><div id="cpanels"></div></div></div>
+    <div id="ctag"><div class="cpaces"><button data-p="pause">Pause</button><button data-p="slow">Slow</button><button data-p="medium">Medium</button><button data-p="fast">Fast</button><button data-p="build">Build up</button><button data-p="same">Same</button></div>
+      <div class="cacts"><button id="cgo" class="pri" disabled>Play here</button><button id="cundo" disabled>Undo</button><button id="cmerge" disabled aria-label="Join with the panel above">Join up</button><button id="ccut" disabled>Split</button></div></div>
+  </div>
+  <div class="cset" id="csavedh" hidden><b>Saved comics</b><div id="csaved"></div></div>
+</section>
+<div id="cplayer" role="dialog" aria-label="Comic player" hidden><div id="cview"></div><div class="meter"><i id="cfill"></i></div>
+  <div id="cbar"><input type="range" id="cseek" min="0" max="1" step="0.05" value="0" aria-label="Position"><div class="row"><button id="cpp">Play</button><button id="cclose">Close</button><span class="time" id="ctime"></span><span class="time" id="cnow"></span></div><span class="time" id="chandy"></span></div></div>
 <style>
 #gallery{max-width:1240px;margin:0 auto;padding:8px 16px 48px;display:grid;gap:14px}
 #gallery h2{font-size:30px}
@@ -2217,10 +2259,10 @@ $('gimp').onchange=async e=>{
 };
 // ---------- tabs ----------
 function route(){
-  const g=location.hash==='#gallery',h=location.hash==='#handy',e=!g&&!h;
-  $('gallery').hidden=!g;$('handytab').hidden=!h;document.querySelector('main').hidden=!e;
-  for(const [id,on] of [['tabE',e],['tabG',g],['tabH',h]]){if(on)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current')}
-  if(g){vid.pause();renderCards()}else if(e){gvid.pause();fit()}else{gvid.pause()}
+  const g=location.hash==='#gallery',h=location.hash==='#handy',c=location.hash==='#comic',e=!g&&!h&&!c;
+  $('gallery').hidden=!g;$('comic').hidden=!c;$('handytab').hidden=!h;document.querySelector('main').hidden=!e;
+  for(const [id,on] of [['tabE',e],['tabC',c],['tabG',g],['tabH',h]]){if(on)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current')}
+  if(g){vid.pause();renderCards()}else if(e){gvid.pause();fit()}else{gvid.pause();if(c)vid.pause()}
 }
 const gvid=$('gvid');let gActs=[];
 gvid.addEventListener('ended',()=>{if(plQueue){plQueue.i++;plOpen()}}); // a playlist plays straight through
@@ -2246,7 +2288,7 @@ async function hConnect(){
     if(!c.connected){hState('The Handy is not online. Check it is on Wi-Fi and the key is right.','err');return}
     let best=null;for(let i=0;i<6;i++){const t0=Date.now(),j=await hreq('/servertime'),t1=Date.now(),rtt=t1-t0,off=j.serverTime+rtt/2-t1;if(!best||rtt<best.rtt)best={rtt,off}}
     hOff=best.off;hRtt=best.rtt;hReady=true;
-    hState(`<b>Connected.</b> Open a video in the Editor or the Gallery and press Play; the Handy follows the script.`,'on');
+    hState(`<b>Connected.</b> Open a video in the Editor or the Gallery, or a comic, and press Play; the Handy follows the script.`,'on');
     if(!hv.paused)hPlay();
   }catch(e){
     hState(inClaude()?'Can\'t reach the Handy from here: Claude\'s page viewer blocks connections to outside websites. Open this app in a normal browser to use the Handy (the gallery and scripts work here either way).':'Couldn\'t reach the Handy servers ('+esc(e.message)+'). Check your internet connection and key.','err');
@@ -2261,9 +2303,17 @@ $('hdisc').onclick=async()=>{
   hState('Disconnected. The Handy won\'t follow the script until you tap Connect again.');
 };
 function hInvalidate(){hFor=null}
-let hv=vid;const hActs=()=>hv===gvid?gActs:actions;
+// a stand-in for a <video>, so Comic mode uses the same Handy sync: it keeps time and fires the same events
+class Clock extends EventTarget{constructor(){super();this.paused=true;this.b=0;this.t0=0}
+  get currentTime(){return this.paused?this.b:this.b+(performance.now()-this.t0)/1000}
+  set currentTime(v){this.b=v;this.t0=performance.now();clearTimeout(this.k);if(!this.paused)this.k=setTimeout(()=>this.dispatchEvent(new Event('seeked')),150)}
+  play(){if(!this.paused)return;this.t0=performance.now();this.paused=false;this.dispatchEvent(new Event('play'))}
+  pause(){if(this.paused)return;this.b=this.currentTime;this.paused=true;this.dispatchEvent(new Event('pause'))}}
+const cclock=new Clock();let cActs=[],cVer='';
+window.FSApp={clock:cclock,P,posIn:(a,ms)=>posIn(a,ms)??0,handyReady:()=>hReady,setActs:a=>{const v=JSON.stringify(a);if(v!==cVer){cVer=v;cActs=a;if(hv===cclock)hFor=null}}};
+let hv=vid;const hActs=()=>hv===cclock?cActs:hv===gvid?gActs:actions;
 async function hPrepare(){
-  const A=hActs(),key=(hv===gvid?'g:'+curPlay:'e:'+fname)+':'+A.length+':'+(A.length?A[A.length-1].at:0);if(hFor===key)return;
+  const A=hActs(),key=(hv===cclock?'c:'+cVer:hv===gvid?'g:'+curPlay:'e:'+fname)+':'+A.length+':'+(A.length?A[A.length-1].at:0);if(hFor===key)return;
   await hreq('/mode',{method:'PUT',body:JSON.stringify({mode:1})});
   const fd=new FormData();fd.append('file',new Blob([JSON.stringify({version:'1.0',inverted:false,range:100,actions:A})],{type:'application/json'}),'script.funscript');
   const u=await fetch(HUP,{method:'POST',body:fd});if(!u.ok)throw new Error('script upload failed ('+u.status+')');const uj=await u.json();
@@ -2271,18 +2321,18 @@ async function hPrepare(){
 }
 async function hPlay(){
   if(!hReady||!hActs().length||(hv===vid&&(analyzing||scanning||liveOn))||hBusy)return;hBusy=true;
-  try{await hPrepare();await hreq('/hssp/play',{method:'PUT',body:JSON.stringify({estimatedServerTime:Math.round(Date.now()+hOff),startTime:Math.round(hv.currentTime*1000)})});hPlaying=true;
-    hState('<b>Synced</b> · the Handy is following the script.','on')}
+  try{await hPrepare();if(hv.paused)return;await hreq('/hssp/play',{method:'PUT',body:JSON.stringify({estimatedServerTime:Math.round(Date.now()+hOff),startTime:Math.round(hv.currentTime*1000)})});hPlaying=true;
+    hState('<b>Synced</b> · the Handy is following the script.','on');if(hv.paused)hStop()}
   catch(e){hReady=false;hState('Sync failed: '+esc(e.message)+'. Tap Connect to retry.','err')}
   finally{hBusy=false}
 }
 async function hStop(){if(!hReady||!hPlaying)return;hPlaying=false;try{await hreq('/hssp/stop',{method:'PUT'});hState('<b>Connected</b> · paused. Press Play to continue in sync.','on')}catch(e){}}
-for(const V of [vid,gvid]){
-  V.addEventListener('play',()=>{if(hv!==V){hStop();hFor=null;hv=V}if(V===gvid||(!analyzing&&!scanning))hPlay()});
+for(const V of [vid,gvid,cclock]){
+  V.addEventListener('play',()=>{if(hv!==V){hStop();hFor=null;hv=V}if(V!==vid||(!analyzing&&!scanning))hPlay()});
   V.addEventListener('pause',()=>{if(hv===V)hStop()});
   V.addEventListener('seeked',()=>{if(hv===V&&hPlaying&&!V.paused)hPlay()});
   V.addEventListener('waiting',()=>{if(hv===V&&hPlaying)hStop()});
-  V.addEventListener('playing',()=>{if(hv===V&&hReady&&!hPlaying&&(V===gvid||(!analyzing&&!scanning)))hPlay()});
+  V.addEventListener('playing',()=>{if(hv===V&&hReady&&!hPlaying&&(V!==vid||(!analyzing&&!scanning)))hPlay()});
 }
 // always open on the Editor, even if the page was opened or bookmarked with #gallery or #handy
 try{history.replaceState(null,'','#editor')}catch(e){location.hash='#editor'}
@@ -2305,5 +2355,6 @@ function msg(t){$('msg').textContent=t}
 
 }
 </script>
+<script src="comic.js"></script>
 </body>
 </html>

@@ -27,3 +27,5 @@ Notes
   "Import video + script" in this copy.
 - Your Handy connection key is stored only in that browser.
 - The AI detector is NudeNet (open source, AGPL-3.0); it runs on your device.
+- Comic mode (Comic tab): load pages as images, a PDF or a CBZ, tap a pace for each panel, and
+  press Play. PDF reading uses PDF.js (Mozilla, Apache-2.0, in the pdfjs folder).
